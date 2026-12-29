@@ -1,0 +1,38 @@
+package ai.freein.app
+
+import android.content.Context
+
+data class AppSettings(
+    val baseUrl: String = DEFAULT_BASE_URL,
+    val apiKey: String = "",
+    val model: String = DEFAULT_MODEL,
+) {
+    companion object {
+        const val DEFAULT_BASE_URL = "https://freein-ai.pages.dev/v1"
+        const val DEFAULT_MODEL = "freein-coder"
+    }
+}
+
+class SettingsStore(context: Context) {
+    private val prefs = context.getSharedPreferences("freein", Context.MODE_PRIVATE)
+
+    fun load(): AppSettings = AppSettings(
+        baseUrl = prefs.getString(KEY_BASE_URL, null) ?: AppSettings.DEFAULT_BASE_URL,
+        apiKey = prefs.getString(KEY_API_KEY, null) ?: "",
+        model = prefs.getString(KEY_MODEL, null) ?: AppSettings.DEFAULT_MODEL,
+    )
+
+    fun save(settings: AppSettings) {
+        prefs.edit()
+            .putString(KEY_BASE_URL, settings.baseUrl)
+            .putString(KEY_API_KEY, settings.apiKey)
+            .putString(KEY_MODEL, settings.model)
+            .apply()
+    }
+
+    private companion object {
+        const val KEY_BASE_URL = "baseUrl"
+        const val KEY_API_KEY = "apiKey"
+        const val KEY_MODEL = "model"
+    }
+}

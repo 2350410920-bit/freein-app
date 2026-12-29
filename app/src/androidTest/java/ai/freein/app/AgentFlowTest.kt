@@ -1,0 +1,175 @@
+package ai.freein.app
+
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Drives the real app against a local OpenAI-compatible mock: send a message, stream an
+ * answer, have the agent list and read a file, then write one behind an approval dialog
+ * that shows the diff.
+ */
+@RunWith(AndroidJUnit4::class)
+class AgentFlowTest {
+
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    private lateinit var server: MockWebServer
+    private lateinit var scenario: ActivityScenario<MainActivity>
+    private val chatCalls = AtomicInteger(0)
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.endsWith("/models") -> MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(MODELS)
+
+                    path.endsWith("/chat/completions") -> {
+                        val body = when (chatCalls.getAndIncrement()) {
+                            0 -> sse(
+                                textChunk("Reading the workspace..."),
+                                toolCallChunk("call_1", "list_files", """{"path":"."}"""),
+                            )
+                            1 -> sse(toolCallChunk("call_2", "read_file", """{"path":"notes.txt"}"""))
+                            2 -> sse(
+                                toolCallChunk(
+                                    "call_3",
+                                    "write_file",
+                                    """{"path":"notes.txt","content":"Shopping list\n- coffee\n- oat milk\n- bread\n"}""",
+                                ),
+                            )
+                            else -> sse(textChunk("Done. notes.txt now has bread on the list."))
+                        }
+                        MockResponse()
+                            .setResponseCode(200)
+                            .setHeader("Content-Type", "text/event-stream")
+                            .setBody(body)
+                    }
+
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+
+        val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+            .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
+        scenario = ActivityScenario.launch(intent)
+
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("0-home")
+    }
+
+    @After
+    fun tearDown() {
+        scenario.close()
+        server.shutdown()
+    }
+
+    @Test
+    fun agentListsReadsAndWritesWithApproval() {
+        compose.onNodeWithTag("input").performTextInput("read notes.txt and add bread to my list")
+        compose.onNodeWithTag("send").performClick()
+
+        // 1. the answer streams in
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("Reading the workspace", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("1-streaming")
+
+        // 2. the agent read the file, and now asks before writing it
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("approve").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("diff").assertTextContains("+- bread", substring = true)
+        shot("2-approval")
+
+        compose.onNodeWithTag("approve").performClick()
+
+        // 3. it finishes and the tool log shows what ran
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("Done. notes.txt now has bread", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("3-done")
+
+        val workspace = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "workspace")
+        val written = File(workspace, "notes.txt").readText()
+        assertTrue("written file should contain bread, was: $written", written.contains("- bread"))
+    }
+
+    private fun shot(name: String) {
+        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        val dir = File(
+            InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
+            "shots",
+        )
+        dir.mkdirs()
+        FileOutputStream(File(dir, "$name.png")).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+    }
+
+    private fun sse(vararg chunks: String): String =
+        chunks.joinToString("") { "data: $it\n\n" } + "data: [DONE]\n\n"
+
+    private fun textChunk(text: String): String =
+        """{"choices":[{"delta":{"content":${quote(text)}}}]}"""
+
+    private fun toolCallChunk(id: String, name: String, args: String): String =
+        """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"$id","type":"function","function":{"name":"$name","arguments":${quote(args)}}}]}}]}"""
+
+    private fun quote(value: String): String {
+        val out = StringBuilder("\"")
+        for (ch in value) {
+            when (ch) {
+                '"' -> out.append("\\\"")
+                '\\' -> out.append("\\\\")
+                '\n' -> out.append("\\n")
+                '\r' -> out.append("\\r")
+                '\t' -> out.append("\\t")
+                else -> out.append(ch)
+            }
+        }
+        return out.append("\"").toString()
+    }
+
+    private companion object {
+        const val MODELS = """{"object":"list","data":[{"id":"freein-coder","label":"freein-coder"},{"id":"auto","label":"auto"}]}"""
+    }
+}
