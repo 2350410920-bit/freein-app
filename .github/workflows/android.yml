@@ -104,7 +104,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            ./gradlew --no-daemon --stacktrace connectedDebugAndroidTest; R=$?; A=/usr/local/lib/android/sdk/platform-tools/adb; mkdir -p shots; $A pull /sdcard/Android/data/ai.freein.app/files/shots shots || true; $A logcat -d -t 4000 > logcat.txt || true; ls -la shots || true; exit $R
+            ./gradlew --no-daemon --stacktrace connectedDebugAndroidTest; R=$?; A=/usr/local/lib/android/sdk/platform-tools/adb; mkdir -p shots; for f in 0-home 1-streaming 2-approval 3-done 4-failure; do $A exec-out run-as ai.freein.app cat files/shots/$f.png > shots/$f.png 2>/dev/null || rm -f shots/$f.png; done; $A logcat -d -t 4000 > logcat.txt || true; ls -la shots || true; exit $R
 
       - name: List collected evidence
         if: always()

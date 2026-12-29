@@ -148,10 +148,7 @@ class AgentFlowTest {
 
     private fun shot(name: String) {
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-        val dir = File(
-            InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
-            "shots",
-        )
+        val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "shots")
         dir.mkdirs()
         FileOutputStream(File(dir, "$name.png")).use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
