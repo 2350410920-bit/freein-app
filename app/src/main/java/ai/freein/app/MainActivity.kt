@@ -13,7 +13,7 @@ class MainActivity : ComponentActivity() {
 
     private val vm: ChatViewModel by viewModels {
         ChatViewModel.factory(
-            application = application,
+            app = application,
             baseUrl = intent.getStringExtra(EXTRA_BASE_URL),
             apiKey = intent.getStringExtra(EXTRA_API_KEY),
         )
