@@ -33,6 +33,9 @@ jobs:
             echo "no signing secret set; building with the default debug key"
           fi
 
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
       - uses: gradle/actions/setup-gradle@v3
 
       - name: Unit tests
@@ -79,6 +82,9 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
 
       - uses: gradle/actions/setup-gradle@v3
 
