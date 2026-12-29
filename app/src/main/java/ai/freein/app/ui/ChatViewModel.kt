@@ -156,6 +156,10 @@ class ChatViewModel(
                 }
 
                 val answer = buffer.toString()
+                if (answer.isBlank() && calls.isNotEmpty()) {
+                    // a turn that only calls tools leaves no prose behind: drop its empty bubble
+                    _state.update { s -> s.copy(messages = s.messages.filterNot { it.id == assistantId }) }
+                }
                 history.add(
                     ChatMessage(
                         role = "assistant",
