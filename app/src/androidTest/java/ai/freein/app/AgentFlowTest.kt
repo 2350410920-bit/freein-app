@@ -3,6 +3,8 @@ package ai.freein.app
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -105,9 +107,7 @@ class AgentFlowTest {
         compose.onNodeWithTag("send").performClick()
 
         // 1. the answer streams in
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithText("Reading the workspace", substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.waitUntil(30_000) { scrollToText("Reading the workspace") }
         shot("1-streaming")
 
         // 2. the agent read the file, and now asks before writing it
@@ -120,9 +120,7 @@ class AgentFlowTest {
         compose.onNodeWithTag("approve").performClick()
 
         // 3. it finishes and the tool log shows what ran
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithText("Done. notes.txt now has bread", substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.waitUntil(30_000) { scrollToText("Done. notes.txt now has bread") }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty()
         }
@@ -132,6 +130,12 @@ class AgentFlowTest {
         val written = File(workspace, "notes.txt").readText()
         assertTrue("written file should contain bread, was: $written", written.contains("- bread"))
     }
+
+    /** Lazy lists only compose what is on screen, so scroll to the node before looking for it. */
+    private fun scrollToText(text: String): Boolean = runCatching {
+        compose.onNodeWithTag("chat").performScrollToNode(hasText(text, substring = true))
+        compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    }.getOrDefault(false)
 
     private fun shot(name: String) {
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()

@@ -105,12 +105,15 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: ./gradlew --no-daemon --stacktrace connectedDebugAndroidTest
 
-      - name: Pull screenshots
+      - name: Pull screenshots and logs
         if: always()
         run: |
           mkdir -p shots
+          adb shell ls -R /sdcard/Android/data/ai.freein.app/files || true
           adb pull /sdcard/Android/data/ai.freein.app/files/shots shots || true
           ls -la shots || true
+          adb logcat -d > logcat.txt || true
+          grep -E 'ai.freein|AndroidRuntime|okhttp|OkHttp' logcat.txt | tail -200 || true
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -118,6 +121,13 @@ jobs:
           name: emulator-screenshots
           path: shots
           if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-logcat
+          path: logcat.txt
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         if: always()
