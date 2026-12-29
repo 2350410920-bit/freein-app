@@ -104,7 +104,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            ./gradlew --no-daemon --stacktrace connectedDebugAndroidTest; R=$?; A=/usr/local/lib/android/sdk/platform-tools/adb; $A shell run-as ai.freein.app ls -lR files/shots > shots_ls.txt 2>&1 || true; $A exec-out run-as ai.freein.app sh -c 'cd files/shots && for f in *.png; do echo FILE $f; base64 $f; done' > shots_b64.txt 2> shots_err.txt || true; cat shots_ls.txt; head -3 shots_err.txt; mkdir -p shots; python3 -c "import base64,os;t=open('shots_b64.txt').read();[open('shots/'+s.split(chr(10))[0].strip(),'wb').write(base64.b64decode(''.join(s.split(chr(10))[1:]))) for s in t.split('FILE ')[1:]]" || true; $A logcat -d -t 4000 > logcat.txt || true; ls -la shots || true; exit $R
+            ./gradlew --no-daemon --stacktrace assembleDebug assembleDebugAndroidTest; R=$?; A=/usr/local/lib/android/sdk/platform-tools/adb; $A install -r -t app/build/outputs/apk/debug/app-debug.apk; $A install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk; $A shell am instrument -w -e class ai.freein.app.AgentFlowTest ai.freein.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.txt; grep -q 'OK (' instrumentation.txt || R=1; mkdir -p shots; for f in 0-home 1-streaming 2-approval 3-done 4-failure; do $A exec-out run-as ai.freein.app cat files/shots/$f.png > shots/$f.png 2>/dev/null; [ -s shots/$f.png ] || rm -f shots/$f.png; done; $A logcat -d -t 4000 > logcat.txt; ls -la shots; exit $R
 
       - name: List collected evidence
         if: always()
