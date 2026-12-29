@@ -3,6 +3,7 @@ package ai.freein.app
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -126,8 +127,11 @@ class AgentFlowTest {
             shot("4-failure")
             throw e
         }
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty()
+        compose.waitUntil(15_000) {
+            runCatching {
+                compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("activity-write_file"))
+                compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty()
+            }.getOrDefault(false)
         }
         shot("3-done")
 

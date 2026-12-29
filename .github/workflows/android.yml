@@ -107,9 +107,12 @@ jobs:
             set +e
             ./gradlew --no-daemon --stacktrace connectedDebugAndroidTest
             RESULT=$?
-            adb shell ls -R /sdcard/Android/data/ai.freein.app/files || true
-            adb pull /sdcard/Android/data/ai.freein.app/files/shots shots || true
-            adb logcat -d -t 4000 > logcat.txt || true
+            ADB="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/platform-tools/adb"
+            "$ADB" devices || true
+            "$ADB" shell ls -R /sdcard/Android/data/ai.freein.app/files || true
+            "$ADB" pull /sdcard/Android/data/ai.freein.app/files/shots shots || true
+            "$ADB" logcat -d -t 4000 > logcat.txt || true
+            ls -la shots || true
             exit $RESULT
 
       - name: List collected evidence
