@@ -120,7 +120,12 @@ class AgentFlowTest {
         compose.onNodeWithTag("approve").performClick()
 
         // 3. it finishes and the tool log shows what ran
-        compose.waitUntil(30_000) { scrollToText("Done. notes.txt now has bread") }
+        try {
+            compose.waitUntil(30_000) { scrollToText("Done. notes.txt now has bread") }
+        } catch (e: Throwable) {
+            shot("4-failure")
+            throw e
+        }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty()
         }
