@@ -93,6 +93,10 @@ fun FreeinTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
             background = c.bg, onBackground = c.ink,
             surface = c.bg2, onSurface = c.ink,
             surfaceVariant = c.bg2, onSurfaceVariant = c.ink2,
+            surfaceDim = c.bg, surfaceBright = c.bg2,
+            surfaceContainerLowest = c.bg, surfaceContainerLow = c.bg,
+            surfaceContainer = c.bg2, surfaceContainerHigh = c.bg2,
+            surfaceContainerHighest = c.line,
             outline = c.line2, outlineVariant = c.line,
             error = c.ink, onError = c.bg,
         )
@@ -103,6 +107,10 @@ fun FreeinTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
             background = c.bg, onBackground = c.ink,
             surface = c.bg2, onSurface = c.ink,
             surfaceVariant = c.bg2, onSurfaceVariant = c.ink2,
+            surfaceDim = c.bg2, surfaceBright = c.bg,
+            surfaceContainerLowest = c.bg, surfaceContainerLow = c.bg,
+            surfaceContainer = c.bg2, surfaceContainerHigh = c.bg2,
+            surfaceContainerHighest = c.line,
             outline = c.line2, outlineVariant = c.line,
             error = c.ink, onError = c.bg,
         )
