@@ -30,26 +30,29 @@ done
 # key -> yes. A different one -> everyone who installed it must uninstall first.
 echo "=== install-over test"
 $A uninstall ai.freein.app || true
-URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/v0.1.1/app-debug.apk"
-if curl -fsSL -o /tmp/published-debug.apk "$URL"; then
+# Whatever release is live right now: during a tag run the new one does not exist yet, so
+# this is the previous build, which is exactly the thing the new one has to install over.
+PREV=$(curl -fsSL "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/latest" | jq -r '.assets[0].browser_download_url // empty')
+echo "previous release asset: ${PREV:-none}"
+if [ -n "$PREV" ] && curl -fsSL -o /tmp/published-debug.apk "$PREV"; then
   ls -l /tmp/published-debug.apk
   if $A install -r -t /tmp/published-debug.apk; then
-    echo "STEP1-OK installed the published debug build"
+    echo "STEP1-OK installed the previously published build"
   else
-    echo "STEP1-FAILED could not install the published debug build"; R=1
+    echo "STEP1-FAILED could not install the previously published build"; R=1
   fi
   echo "--- on device before the upgrade:"
   $A shell dumpsys package ai.freein.app | grep -E 'versionName|versionCode' | head -2
   if $A install -r release-apk/app-release.apk; then
-    echo "UPGRADE-OK the release build installed over the published debug build"
+    echo "UPGRADE-OK the release build installed over the previous release"
   else
-    echo "UPGRADE-FAILED Android refused the release over the debug build"
+    echo "UPGRADE-FAILED Android refused the release over the previous release"
     R=1
   fi
   echo "--- on device after the upgrade:"
   $A shell dumpsys package ai.freein.app | grep -E 'versionName|versionCode' | head -2
 else
-  echo "STEP1-FAILED could not download the published debug build"; R=1
+  echo "STEP1-FAILED could not download the previous release"; R=1
 fi
 
 $A logcat -d -t 4000 > logcat.txt
