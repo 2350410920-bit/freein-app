@@ -259,82 +259,65 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
 @Composable
 private fun EmptyState(onStarter: (String) -> Unit, modifier: Modifier = Modifier) {
     val c = Freein.colors
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val h = maxHeight
-        // Order of sacrifice as the height falls: the mascot, then the gaps, then the
-        // headline. The bubble is decoration and goes first of all. The cards never shrink:
-        // they are the only thing to tap.
-        val mascot = when {
-            h >= 560.dp -> 168.dp
-            h >= 460.dp -> 140.dp
-            h >= 400.dp -> 116.dp
-            h >= 320.dp -> 88.dp
-            else -> 56.dp
-        }
-        val headline = when {
-            h >= 400.dp -> 22.sp
-            h >= 320.dp -> 19.sp
-            else -> 16.sp
-        }
-        val showBubble = h >= 320.dp
-        val gapAboveMascot = when {
-            h >= 460.dp -> 20.dp
-            h >= 320.dp -> 8.dp
-            else -> 4.dp
-        }
-        val gapAboveHeadline = when {
-            h >= 460.dp -> 18.dp
-            h >= 320.dp -> 8.dp
-            else -> 4.dp
-        }
-        val gapAboveCards = when {
-            h >= 460.dp -> 24.dp
-            h >= 320.dp -> 10.dp
-            else -> 6.dp
-        }
-        val cardGap = if (h >= 400.dp) 8.dp else 6.dp
-
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // If even the smallest of those does not fit, this scrolls rather than crops.
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // The cards keep their height - they are the only thing to tap - so the mascot gets
+        // whatever is left over, measured rather than guessed. Landscape and the keyboard
+        // both take about half the screen; in those the bubble goes, then the mascot, and
+        // the headline shrinks. Nothing is ever cut off at the top.
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val slot = maxHeight
+            val roomy = slot >= 300.dp
+            val showBubble = slot >= 240.dp
+            val headlineSize = when {
+                slot >= 460.dp -> 22.sp
+                slot >= 300.dp -> 20.sp
+                else -> 17.sp
+            }
+            val gapTop = if (roomy) 20.dp else 6.dp
+            val gapHead = if (roomy) 18.dp else 6.dp
+            val reserve = (if (showBubble) 42.dp else 0.dp) +
+                (if (slot >= 460.dp) 64.dp else 44.dp) + gapTop + gapHead
+            val mascot = (slot - reserve).coerceIn(0.dp, 168.dp)
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (showBubble) Text(
-                    "Hi, I'm In. Tap something to start.",
-                    fontSize = 13.sp,
-                    color = c.ink,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .border(1.dp, c.line2, RoundedCornerShape(50))
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-                Mascot(
-                    modifier = Modifier.padding(top = gapAboveMascot).size(mascot),
-                    color = c.ink,
-                    eyeColor = c.bg,
-                )
+                if (showBubble) {
+                    Text(
+                        "Hi, I'm In. Tap something to start.",
+                        fontSize = 13.sp,
+                        color = c.ink,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .border(1.dp, c.line2, RoundedCornerShape(50))
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                if (mascot >= 40.dp) {
+                    Mascot(
+                        modifier = Modifier.padding(top = gapTop).size(mascot),
+                        color = c.ink,
+                        eyeColor = c.bg,
+                    )
+                }
                 Text(
                     "What can I help you with today?",
-                    fontSize = headline,
+                    fontSize = headlineSize,
                     fontWeight = FontWeight.Bold,
                     color = c.ink,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = gapAboveHeadline),
+                    modifier = Modifier.padding(top = if (mascot >= 40.dp) gapHead else gapTop),
                 )
             }
-            Starter(">_", "Install freein", "One command in the terminal",
-                "How do I install freein?", onStarter, Modifier.padding(top = gapAboveCards))
-            Starter("{ }", "Fix an error", "Paste the error message",
-                "Fix this error: ", onStarter, Modifier.padding(top = cardGap).padding(bottom = 12.dp))
         }
+        Starter(">_", "Install freein", "One command in the terminal",
+            "How do I install freein?", onStarter, Modifier.padding(top = 6.dp))
+        Starter("{ }", "Fix an error", "Paste the error message",
+            "Fix this error: ", onStarter, Modifier.padding(top = 6.dp).padding(bottom = 10.dp))
     }
 }
 
