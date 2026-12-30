@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -60,7 +61,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -70,7 +70,7 @@ import androidx.compose.runtime.collectAsState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(vm: ChatViewModel) {
+fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Unit = {}) {
     val state by vm.state.collectAsState()
     var input by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
@@ -112,23 +112,40 @@ fun ChatScreen(vm: ChatViewModel) {
                     }
                 },
                 actions = {
-                    ModelPicker(
-                        models = state.models.map { it.label ?: it.id },
-                        selected = state.settings.model,
-                        onPick = { vm.updateSettings(state.settings.copy(model = it)) },
-                    )
-                    IconButton(onClick = { showSettings = true }, modifier = Modifier.testTag("settings")) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                    IconButton(
+                        onClick = onToggleTheme,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .border(1.dp, Freein.colors.line2, CircleShape),
+                    ) {
+                        Icon(
+                            Icons.Filled.Contrast,
+                            contentDescription = if (dark) "Switch to light" else "Switch to dark",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { showSettings = true },
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .size(40.dp)
+                            .border(1.dp, Freein.colors.line2, CircleShape)
+                            .testTag("settings"),
+                    ) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings", modifier = Modifier.size(18.dp))
                     }
                 },
             )
         },
         bottomBar = {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .imePadding()
-                    .padding(12.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
@@ -138,20 +155,22 @@ fun ChatScreen(vm: ChatViewModel) {
                         .weight(1f)
                         .testTag("input"),
                     placeholder = { Text("Ask In anything…") },
-                    maxLines = 4,
+                    singleLine = true,
                 )
                 Button(
                     onClick = {
                         val text = input
-                        input = ""
-                        vm.send(text)
+                        if (text.isNotBlank()) {
+                            input = ""
+                            vm.send(text)
+                        }
                     },
-                    enabled = !state.running && input.isNotBlank(),
+                    enabled = true,
                     shape = CircleShape,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                     modifier = Modifier
                         .padding(start = 8.dp)
-                        .size(48.dp)
+                        .size(56.dp)
                         .testTag("send"),
                 ) {
                     Text(if (state.running) "…" else "↑", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -163,15 +182,13 @@ fun ChatScreen(vm: ChatViewModel) {
                     fontSize = 11.sp,
                     color = Freein.colors.ink2,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
                 )
+            }
             }
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (state.messages.isEmpty()) {
-                ModelTicker(state.models.map { it.label ?: it.id })
-            }
             if (state.modelsError != null && state.messages.isEmpty()) {
                 Text(
                     text = "Could not load models: ${state.modelsError}",
@@ -190,7 +207,25 @@ fun ChatScreen(vm: ChatViewModel) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (state.messages.isEmpty()) {
-                    item { EmptyState(state.workspacePath, onStarter = { input = it }) }
+                    item { EmptyState(onStarter = { input = it }) }
+                }
+                if (state.messages.isNotEmpty()) {
+                    item {
+                        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                            Text(
+                                "It reads, writes and runs things in one folder. Every write and every command waits for you.",
+                                fontSize = 12.sp,
+                                color = Freein.colors.ink2,
+                            )
+                            Text(
+                                "Workspace: ${state.workspacePath}",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = Freein.colors.ink2,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
                 }
                 items(state.messages, key = { it.id }) { message -> MessageBubble(message) }
                 if (state.activity.isNotEmpty()) {
@@ -209,6 +244,7 @@ fun ChatScreen(vm: ChatViewModel) {
     if (showSettings) {
         SettingsDialog(
             settings = state.settings,
+            models = state.models.map { it.label ?: it.id },
             onDismiss = { showSettings = false },
             onSave = {
                 vm.updateSettings(it)
@@ -219,7 +255,7 @@ fun ChatScreen(vm: ChatViewModel) {
 }
 
 @Composable
-private fun EmptyState(workspacePath: String, onStarter: (String) -> Unit) {
+private fun EmptyState(onStarter: (String) -> Unit) {
     val c = Freein.colors
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -247,25 +283,10 @@ private fun EmptyState(workspacePath: String, onStarter: (String) -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 18.dp),
         )
-        Text(
-            "It reads, writes and runs things in one folder. Every write and every command waits for you.",
-            fontSize = 12.sp,
-            color = c.ink2,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 8.dp),
-        )
         Starter(">_", "Install freein", "One command in the terminal",
             "How do I install freein?", onStarter, Modifier.padding(top = 24.dp))
         Starter("{ }", "Fix an error", "Paste the error message",
             "Fix this error: ", onStarter, Modifier.padding(top = 8.dp))
-        Text(
-            "Workspace: $workspacePath",
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
-            color = c.ink2,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 16.dp),
-        )
     }
 }
 
@@ -289,23 +310,6 @@ private fun DotGrid(modifier: Modifier = Modifier) {
             y += step
         }
     }
-}
-
-/** The strip of model ids under the bar, the way the artboard has it. */
-@Composable
-private fun ModelTicker(models: List<String>) {
-    if (models.isEmpty()) return
-    Text(
-        text = models.joinToString("  /  "),
-        fontFamily = FontFamily.Monospace,
-        fontSize = 11.sp,
-        color = Freein.colors.ink2,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    )
 }
 
 /**
@@ -367,14 +371,14 @@ private fun Starter(
             .border(1.dp, c.line, shape)
             .clickable { onStarter(prompt) }
             .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
         Text(
             mark,
             fontFamily = FontFamily.Monospace,
             fontSize = 12.sp,
             color = c.ink2,
-            modifier = Modifier.width(32.dp),
+            modifier = Modifier.width(32.dp).padding(top = 1.dp),
         )
         Column {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.ink)
@@ -507,7 +511,12 @@ private fun ModelPicker(models: List<String>, selected: String, onPick: (String)
 }
 
 @Composable
-private fun SettingsDialog(settings: AppSettings, onDismiss: () -> Unit, onSave: (AppSettings) -> Unit) {
+private fun SettingsDialog(
+    settings: AppSettings,
+    models: List<String>,
+    onDismiss: () -> Unit,
+    onSave: (AppSettings) -> Unit,
+) {
     var baseUrl by remember { mutableStateOf(settings.baseUrl) }
     var apiKey by remember { mutableStateOf(settings.apiKey) }
     var model by remember { mutableStateOf(settings.model) }
@@ -538,6 +547,7 @@ private fun SettingsDialog(settings: AppSettings, onDismiss: () -> Unit, onSave:
                     singleLine = true,
                     modifier = Modifier.testTag("model-field"),
                 )
+                ModelPicker(models = models, selected = model, onPick = { model = it })
                 Text("The key stays in this app's private storage. Nothing is sent anywhere except the endpoint above.", fontSize = 11.sp, color = Freein.colors.ink2)
             }
         },
