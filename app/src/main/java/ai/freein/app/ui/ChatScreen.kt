@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -116,7 +117,7 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
                     IconButton(
                         onClick = onToggleTheme,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(36.dp)
                             .border(1.dp, Freein.colors.line2, CircleShape),
                     ) {
                         Icon(
@@ -128,8 +129,8 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
                     IconButton(
                         onClick = { showSettings = true },
                         modifier = Modifier
-                            .padding(start = 6.dp)
-                            .size(40.dp)
+                            .padding(start = 8.dp)
+                            .size(36.dp)
                             .border(1.dp, Freein.colors.line2, CircleShape)
                             .testTag("settings"),
                     ) {
@@ -143,7 +144,7 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
                 modifier = Modifier
                     .fillMaxWidth()
                     .imePadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -154,9 +155,11 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
                     onValueChange = { input = it },
                     modifier = Modifier
                         .weight(1f)
+                        .height(48.dp)
                         .testTag("input"),
                     placeholder = { Text("Ask In anything…") },
                     singleLine = true,
+                    shape = RoundedCornerShape(24.dp),
                 )
                 Button(
                     onClick = {
@@ -170,8 +173,8 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
                     shape = CircleShape,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                     modifier = Modifier
-                        .padding(start = 8.dp)
-                        .size(56.dp)
+                        .padding(start = 6.dp)
+                        .size(44.dp)
                         .testTag("send"),
                 ) {
                     Text(if (state.running) "…" else "↑", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -180,7 +183,7 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
             if (state.messages.isEmpty()) {
                 Text(
                     "Free, because sponsors pay for it.",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = Freein.colors.ink2,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
@@ -280,7 +283,7 @@ private fun EmptyState(onStarter: (String) -> Unit, modifier: Modifier = Modifie
             val gapHead = if (roomy) 18.dp else 6.dp
             val reserve = (if (showBubble) 42.dp else 0.dp) +
                 (if (slot >= 460.dp) 64.dp else 44.dp) + gapTop + gapHead
-            val mascot = (slot - reserve).coerceIn(0.dp, 168.dp)
+            val mascot = (slot - reserve).coerceIn(0.dp, 160.dp)
             // Landscape on a phone leaves under 20dp between the bar and the cards. A line of
             // the headline needs more than that, and half a line reads as a bug, so below
             // 48dp the cards are the whole empty state.
@@ -297,7 +300,7 @@ private fun EmptyState(onStarter: (String) -> Unit, modifier: Modifier = Modifie
                         modifier = Modifier
                             .padding(top = 2.dp)
                             .border(1.dp, c.line2, RoundedCornerShape(50))
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
                     )
                 }
                 if (mascot >= 40.dp) {
@@ -320,7 +323,7 @@ private fun EmptyState(onStarter: (String) -> Unit, modifier: Modifier = Modifie
         Starter(">_", "Install freein", "One command in the terminal",
             "How do I install freein?", onStarter, Modifier.padding(top = 6.dp))
         Starter("{ }", "Fix an error", "Paste the error message",
-            "Fix this error: ", onStarter, Modifier.padding(top = 6.dp).padding(bottom = 10.dp))
+            "Fix this error: ", onStarter, Modifier.padding(top = 12.dp).padding(bottom = 10.dp))
     }
 }
 
@@ -398,13 +401,13 @@ private fun Starter(
     modifier: Modifier = Modifier,
 ) {
     val c = Freein.colors
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(15.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .border(1.dp, c.line, shape)
             .clickable { onStarter(prompt) }
-            .padding(16.dp),
+            .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Text(
@@ -412,11 +415,11 @@ private fun Starter(
             fontFamily = FontFamily.Monospace,
             fontSize = 12.sp,
             color = c.ink2,
-            modifier = Modifier.width(32.dp).padding(top = 1.dp),
+            modifier = Modifier.width(18.dp).padding(top = 2.dp),
         )
-        Column {
+        Column(modifier = Modifier.padding(start = 10.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.ink)
-            Text(sub, fontSize = 12.sp, color = c.ink2)
+            Text(sub, fontSize = 12.sp, color = c.ink2, modifier = Modifier.padding(top = 3.dp))
         }
     }
 }
