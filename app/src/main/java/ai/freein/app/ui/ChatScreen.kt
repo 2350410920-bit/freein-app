@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -480,7 +481,9 @@ private fun MessageBubble(message: UiMessage, onOpenSettings: () -> Unit = {}) {
         }
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
+                // A bubble is the size of what it says, up to most of the screen, instead of
+                // every message being the same wide box whether it is "Done." or a paragraph.
+                .widthIn(max = 320.dp)
                 .background(background, shape)
                 .then(if (isUser) Modifier else Modifier.border(1.dp, if (message.error) c.line2 else c.line, shape))
                 .padding(12.dp),
