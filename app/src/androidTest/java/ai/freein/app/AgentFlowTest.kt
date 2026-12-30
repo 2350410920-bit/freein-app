@@ -156,6 +156,13 @@ class AgentFlowTest {
         }
         shot("3-done")
 
+        // The bot's own words, with its face beside them: scroll back to the final answer.
+        runCatching {
+            compose.onNodeWithTag("chat").performScrollToNode(hasText("Done. notes.txt now has bread", substring = true))
+            Thread.sleep(600)
+        }
+        shot("8-bot-message")
+
         val workspace = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "workspace")
         val written = File(workspace, "notes.txt").readText()
         assertTrue("written file should contain bread, was: $written", written.contains("- bread"))
