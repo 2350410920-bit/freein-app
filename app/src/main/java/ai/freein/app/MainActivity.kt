@@ -11,8 +11,12 @@ import androidx.compose.runtime.setValue
 import ai.freein.app.ui.ChatScreen
 import ai.freein.app.ui.ChatViewModel
 import ai.freein.app.ui.FreeinTheme
+import ai.freein.app.ui.InviteGate
+import androidx.compose.runtime.remember
 
 class MainActivity : ComponentActivity() {
+
+    private val store by lazy { SettingsStore(applicationContext) }
 
     private val vm: ChatViewModel by viewModels {
         ChatViewModel.factory(
@@ -26,8 +30,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             var dark by rememberSaveable { mutableStateOf(true) }
+            var settings by remember { mutableStateOf(store.load()) }
             FreeinTheme(dark = dark) {
-                ChatScreen(vm, dark = dark, onToggleTheme = { dark = !dark })
+                if (settings.invite.isBlank()) {
+                    // No code, no entry. Nothing else in the app is reachable until the
+                    // server has accepted one.
+                    InviteGate(
+                        baseUrl = settings.baseUrl,
+                        onAccepted = { code ->
+                            val next = settings.copy(invite = code)
+                            store.save(next)
+                            settings = next
+                        },
+                    )
+                } else {
+                    ChatScreen(vm, dark = dark, onToggleTheme = { dark = !dark })
+                }
             }
         }
     }

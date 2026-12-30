@@ -1,5 +1,6 @@
 package ai.freein.app
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
@@ -53,6 +54,19 @@ class AgentFlowTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
                 return when {
+                    path.endsWith("/api/app/claim") -> {
+                        val body = request.body.readUtf8()
+                        if (body.contains("GOOD-CODE")) {
+                            MockResponse().setResponseCode(200)
+                                .setHeader("Content-Type", "application/json")
+                                .setBody(""" + '"""' + """{"ok":true}""" + '"""' + """)
+                        } else {
+                            MockResponse().setResponseCode(403)
+                                .setHeader("Content-Type", "application/json")
+                                .setBody(""" + '"""' + """{"ok":false,"code":"unknown","error":"That code is not one of ours."}""" + '"""' + """)
+                        }
+                    }
+
                     path.endsWith("/models") -> MockResponse()
                         .setResponseCode(200)
                         .setHeader("Content-Type", "application/json")
@@ -86,6 +100,11 @@ class AgentFlowTest {
         }
         server.start()
 
+        // The app will not open without an accepted code, so the flow tests start from one.
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("freein", Context.MODE_PRIVATE)
+            .edit().putString("invite", "TEST-INVITE").apply()
+
         val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
             .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
@@ -115,6 +134,39 @@ class AgentFlowTest {
         compose.onNodeWithTag("input").performClick()
         Thread.sleep(1500)
         shot("7-empty-keyboard")
+    }
+
+    /** The invite code is the door: a wrong code stops at the door, a good one opens it. */
+    @Test
+    fun inviteGate() {
+        scenario.close()
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("freein", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+
+        val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+            .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
+        scenario = ActivityScenario.launch(intent)
+
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("9-invite-wrong")
+        compose.onNodeWithTag("invite-code").performTextInput("WRONG-CODE")
+        compose.onNodeWithTag("invite-submit").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("invite-error").assertTextContains("not one of ours", substring = true)
+        shot("10-invite-rejected")
+
+        compose.onNodeWithTag("invite-code").performTextInput("GOOD-CODE")
+        compose.onNodeWithTag("invite-submit").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("11-invite-accepted")
     }
 
     @After

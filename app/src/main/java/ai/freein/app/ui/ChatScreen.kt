@@ -213,7 +213,7 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
             ) {
                 if (state.messages.isNotEmpty()) {
                     item {
-                        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(start = 34.dp, bottom = 4.dp)) {
                             Text(
                                 "It reads, writes and runs things in one folder. Every write and every command waits for you.",
                                 fontSize = 12.sp,
@@ -229,7 +229,9 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
                         }
                     }
                 }
-                items(state.messages, key = { it.id }) { message -> MessageBubble(message) }
+                items(state.messages, key = { it.id }) { message ->
+                    MessageBubble(message, onOpenSettings = { showSettings = true })
+                }
                 if (state.activity.isNotEmpty()) {
                     item { Text("Agent activity", fontSize = 11.sp, color = Freein.colors.ink2, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 8.dp)) }
                     items(state.activity, key = { it.id }) { item -> ActivityCard(item) }
@@ -314,7 +316,9 @@ private fun EmptyState(onStarter: (String) -> Unit, modifier: Modifier = Modifie
                     fontWeight = FontWeight.Bold,
                     color = c.ink,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = if (mascot >= 40.dp) gapHead else gapTop),
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .padding(top = if (mascot >= 40.dp) gapHead else gapTop),
                 )
             }
         }
@@ -351,6 +355,10 @@ private fun DotGrid(modifier: Modifier = Modifier) {
  * The mascot, drawn from the same path the web page uses: a blob, two eyes, a smile and an
  * antenna. Scaled from its 120x120 viewBox, so it is the same character on both surfaces.
  */
+@Composable
+internal fun MascotPublic(modifier: Modifier = Modifier, color: Color, eyeColor: Color) =
+    Mascot(modifier = modifier, color = color, eyeColor = eyeColor)
+
 @Composable
 private fun Mascot(modifier: Modifier = Modifier, color: Color, eyeColor: Color) {
     Canvas(modifier = modifier) {
@@ -425,8 +433,29 @@ private fun Starter(
 }
 
 @Composable
-private fun MessageBubble(message: UiMessage) {
+private fun MessageBubble(message: UiMessage, onOpenSettings: () -> Unit = {}) {
     val c = Freein.colors
+    if (message.text.startsWith("Add your freein key")) {
+        // A bare sentence in a bubble reads like a dead end. This is a door, so it looks
+        // like one: the mascot, what is missing, and where to fix it.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpenSettings() }
+                .border(1.dp, c.line2, RoundedCornerShape(15.dp))
+                .padding(horizontal = 15.dp, vertical = 12.dp)
+                .testTag("key-prompt"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Mascot(modifier = Modifier.size(24.dp), color = c.ink, eyeColor = c.bg)
+            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Add your freein key", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.ink)
+                Text("Open settings to paste it", fontSize = 12.sp, color = c.ink2, modifier = Modifier.padding(top = 3.dp))
+            }
+            Text("→", fontSize = 18.sp, color = c.ink)
+        }
+        return
+    }
     val isUser = message.role == "user"
     val shape = RoundedCornerShape(16.dp)
     val background = if (isUser) c.ink else c.bg2

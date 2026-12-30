@@ -6,6 +6,7 @@ data class AppSettings(
     val baseUrl: String = DEFAULT_BASE_URL,
     val apiKey: String = "",
     val model: String = DEFAULT_MODEL,
+    val invite: String = "",
 ) {
     companion object {
         const val DEFAULT_BASE_URL = "https://freein-ai.pages.dev/v1"
@@ -20,6 +21,7 @@ class SettingsStore(context: Context) {
         baseUrl = prefs.getString(KEY_BASE_URL, null) ?: AppSettings.DEFAULT_BASE_URL,
         apiKey = prefs.getString(KEY_API_KEY, null) ?: "",
         model = prefs.getString(KEY_MODEL, null) ?: AppSettings.DEFAULT_MODEL,
+        invite = prefs.getString(KEY_INVITE, null) ?: "",
     )
 
     fun save(settings: AppSettings) {
@@ -27,6 +29,7 @@ class SettingsStore(context: Context) {
             .putString(KEY_BASE_URL, settings.baseUrl)
             .putString(KEY_API_KEY, settings.apiKey)
             .putString(KEY_MODEL, settings.model)
+            .putString(KEY_INVITE, settings.invite)
             .apply()
     }
 
@@ -34,5 +37,6 @@ class SettingsStore(context: Context) {
         const val KEY_BASE_URL = "baseUrl"
         const val KEY_API_KEY = "apiKey"
         const val KEY_MODEL = "model"
+        const val KEY_INVITE = "invite"
     }
 }
