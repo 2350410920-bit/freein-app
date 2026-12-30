@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The same two values the site and the bot page use: #ffffff light, #0b0b0b dark. -->
-    <style name="Theme.Freein" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#ffffff</item>
-        <item name="android:navigationBarColor">#ffffff</item>
-        <item name="android:windowLightStatusBar">true</item>
+    <!-- The app is dark by default, so the system bars are the dark value too: #0b0b0b.
+         The light values stay in the palette for the in-app toggle, but the bars follow
+         the default rather than the phone's setting, or they frame a dark screen in white. -->
+    <style name="Theme.Freein" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#0b0b0b</item>
+        <item name="android:navigationBarColor">#0b0b0b</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>
