@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -140,9 +141,13 @@ class AgentFlowTest {
     @Test
     fun inviteGate() {
         scenario.close()
+        // The gate checks the code against the endpoint the app has saved, so the saved
+        // endpoint has to be the mock. The intent extras only reach the view model.
         ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("freein", Context.MODE_PRIVATE)
-            .edit().clear().commit()
+            .edit().clear()
+            .putString("baseUrl", server.url("/v1").toString())
+            .commit()
 
         val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
@@ -161,6 +166,7 @@ class AgentFlowTest {
         compose.onNodeWithTag("invite-error").assertTextContains("not one of ours", substring = true)
         shot("10-invite-rejected")
 
+        compose.onNodeWithTag("invite-code").performTextClearance()
         compose.onNodeWithTag("invite-code").performTextInput("GOOD-CODE")
         compose.onNodeWithTag("invite-submit").performClick()
         compose.waitUntil(20_000) {
