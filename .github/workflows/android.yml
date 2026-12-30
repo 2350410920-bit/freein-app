@@ -144,50 +144,7 @@ jobs:
           profile: pixel_5
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            set -uo pipefail
-            A=/usr/local/lib/android/sdk/platform-tools/adb
-            ./gradlew --no-daemon --stacktrace assembleDebug assembleDebugAndroidTest; R=$?
-            $A install -r -t app/build/outputs/apk/debug/app-debug.apk
-            $A install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            $A shell am instrument -w -e class ai.freein.app.AgentFlowTest ai.freein.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.txt
-            grep -q 'OK (' instrumentation.txt || R=1
-            mkdir -p shots
-            for f in 0-home 1-streaming 2-approval 3-done 4-failure; do
-              $A exec-out run-as ai.freein.app cat files/shots/$f.png > shots/$f.png 2>/dev/null
-              [ "$(head -c 8 shots/$f.png | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] || rm -f shots/$f.png
-            done
-
-            # Can the release build install over the debug build people already have?
-            # Same signing key -> yes. A different one -> everyone must uninstall first.
-            echo "=== install-over test"
-            # The app on the device right now is this job's own build, signed with the debug
-            # key; clear it so the published build goes on clean and the upgrade is the only
-            # signature question being tested.
-            $A uninstall ai.freein.app || true
-            if curl -fsSL -o /tmp/published-debug.apk "https://github.com/${{ github.repository }}/releases/download/v0.1.1/app-debug.apk"; then
-              ls -l /tmp/published-debug.apk
-              if $A install -r -t /tmp/published-debug.apk; then
-                echo "STEP1-OK installed the published debug build"
-              else
-                echo "STEP1-FAILED could not install the published debug build"; R=1
-              fi
-              echo "--- version on device before the upgrade:"
-              $A shell dumpsys package ai.freein.app | grep -E 'versionName|versionCode' | head -2
-              if $A install -r release-apk/app-release.apk; then
-                echo "UPGRADE-OK the release build installed over the published debug build"
-              else
-                echo "UPGRADE-FAILED Android refused the release over the debug build - a signature mismatch means everyone who installed 0.1.1 must uninstall"; R=1
-              fi
-              echo "--- version on device after the upgrade:"
-              $A shell dumpsys package ai.freein.app | grep -E 'versionName|versionCode' | head -2
-            else
-              echo "STEP1-FAILED could not download the published debug build"; R=1
-            fi
-
-            $A logcat -d -t 4000 > logcat.txt
-            ls -la shots
-            exit $R
+          script: bash ci/emulator.sh
 
       - name: List collected evidence
         if: always()
