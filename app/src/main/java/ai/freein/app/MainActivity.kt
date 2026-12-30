@@ -12,6 +12,7 @@ import ai.freein.app.ui.ChatScreen
 import ai.freein.app.ui.ChatViewModel
 import ai.freein.app.ui.FreeinTheme
 import ai.freein.app.ui.InviteGate
+import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.remember
 
 class MainActivity : ComponentActivity() {
@@ -32,7 +33,8 @@ class MainActivity : ComponentActivity() {
             var dark by rememberSaveable { mutableStateOf(true) }
             var settings by remember { mutableStateOf(store.load()) }
             FreeinTheme(dark = dark) {
-                if (settings.invite.isBlank()) {
+                Crossfade(targetState = settings.invite.isNotBlank(), label = "door") { hasCode ->
+                if (!hasCode) {
                     // No code, no entry. Nothing else in the app is reachable until the
                     // server has accepted one.
                     InviteGate(
@@ -45,6 +47,7 @@ class MainActivity : ComponentActivity() {
                     )
                 } else {
                     ChatScreen(vm, dark = dark, onToggleTheme = { dark = !dark })
+                }
                 }
             }
         }

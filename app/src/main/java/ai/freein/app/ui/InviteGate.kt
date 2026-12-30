@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -107,6 +108,7 @@ fun InviteGate(baseUrl: String, onAccepted: (String) -> Unit) {
             colors = ButtonDefaults.buttonColors(containerColor = c.ink, contentColor = c.bg),
             modifier = Modifier
                 .fillMaxWidth()
+                .height(48.dp)
                 .padding(top = 12.dp)
                 .testTag("invite-submit"),
         ) {
@@ -120,7 +122,7 @@ fun InviteGate(baseUrl: String, onAccepted: (String) -> Unit) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .padding(top = 16.dp)
-                    .border(1.dp, c.line2, RoundedCornerShape(14.dp))
+                    .border(1.dp, c.line2, RoundedCornerShape(15.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp)
                     .testTag("invite-error"),
             )

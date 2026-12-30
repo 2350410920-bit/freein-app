@@ -209,7 +209,7 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
                     .fillMaxWidth()
                     .testTag("chat"),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (state.messages.isNotEmpty()) {
                     item {
@@ -313,6 +313,7 @@ private fun EmptyState(onStarter: (String) -> Unit, modifier: Modifier = Modifie
                 Text(
                     "What can I help you with today?",
                     fontSize = headlineSize,
+                    lineHeight = headlineSize * 1.18f,
                     fontWeight = FontWeight.Bold,
                     color = c.ink,
                     textAlign = TextAlign.Center,
@@ -489,6 +490,7 @@ private fun MessageBubble(message: UiMessage, onOpenSettings: () -> Unit = {}) {
                     text = if (message.text.isEmpty()) "…" else message.text,
                     color = textColor,
                     fontSize = 15.sp,
+                    lineHeight = 21.sp,
                     fontFamily = Mali,
                 )
             }
@@ -499,10 +501,14 @@ private fun MessageBubble(message: UiMessage, onOpenSettings: () -> Unit = {}) {
 @Composable
 private fun ActivityCard(item: ActivityItem) {
     Card(
-        modifier = Modifier.fillMaxWidth().testTag("activity-${item.tool}"),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, Freein.colors.line, RoundedCornerShape(15.dp))
+            .testTag("activity-${item.tool}"),
+        shape = RoundedCornerShape(15.dp),
         colors = CardDefaults.cardColors(containerColor = Freein.colors.bg2),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (item.pending) "● " else if (item.ok) "✓ " else "✕ ",
