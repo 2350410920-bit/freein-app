@@ -59,11 +59,11 @@ class AgentFlowTest {
                         if (body.contains("GOOD-CODE")) {
                             MockResponse().setResponseCode(200)
                                 .setHeader("Content-Type", "application/json")
-                                .setBody(""" + '"""' + """{"ok":true}""" + '"""' + """)
+                                .setBody("{\"ok\":true}")
                         } else {
                             MockResponse().setResponseCode(403)
                                 .setHeader("Content-Type", "application/json")
-                                .setBody(""" + '"""' + """{"ok":false,"code":"unknown","error":"That code is not one of ours."}""" + '"""' + """)
+                                .setBody("{\"ok\":false,\"code\":\"unknown\",\"error\":\"That code is not one of ours.\"}")
                         }
                     }
 
