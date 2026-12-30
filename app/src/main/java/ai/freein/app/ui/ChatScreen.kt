@@ -281,7 +281,10 @@ private fun EmptyState(onStarter: (String) -> Unit, modifier: Modifier = Modifie
             val reserve = (if (showBubble) 42.dp else 0.dp) +
                 (if (slot >= 460.dp) 64.dp else 44.dp) + gapTop + gapHead
             val mascot = (slot - reserve).coerceIn(0.dp, 168.dp)
-            Column(
+            // Landscape on a phone leaves under 20dp between the bar and the cards. A line of
+            // the headline needs more than that, and half a line reads as a bug, so below
+            // 48dp the cards are the whole empty state.
+            if (slot >= 48.dp) Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
