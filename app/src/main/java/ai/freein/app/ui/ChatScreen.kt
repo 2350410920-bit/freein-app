@@ -260,25 +260,38 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
 private fun EmptyState(onStarter: (String) -> Unit, modifier: Modifier = Modifier) {
     val c = Freein.colors
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        // The cards are the only thing to tap, so they keep their height. Everything above
-        // them gives way as the screen gets shorter: mascot first, then the gaps, then the
-        // headline. Landscape on a phone is about 390dp tall, which is where this matters.
         val h = maxHeight
+        // Order of sacrifice as the height falls: the mascot, then the gaps, then the
+        // headline. The bubble is decoration and goes first of all. The cards never shrink:
+        // they are the only thing to tap.
         val mascot = when {
-            h >= 600.dp -> 168.dp
-            h >= 520.dp -> 140.dp
-            h >= 460.dp -> 116.dp
-            h >= 400.dp -> 88.dp
-            else -> 64.dp
+            h >= 560.dp -> 168.dp
+            h >= 460.dp -> 140.dp
+            h >= 400.dp -> 116.dp
+            h >= 320.dp -> 88.dp
+            else -> 56.dp
         }
         val headline = when {
-            h >= 460.dp -> 22.sp
-            h >= 400.dp -> 19.sp
-            else -> 17.sp
+            h >= 400.dp -> 22.sp
+            h >= 320.dp -> 19.sp
+            else -> 16.sp
         }
-        val gapAboveMascot = if (h >= 460.dp) 20.dp else 8.dp
-        val gapAboveHeadline = if (h >= 460.dp) 18.dp else 8.dp
-        val gapAboveCards = if (h >= 460.dp) 24.dp else 10.dp
+        val showBubble = h >= 320.dp
+        val gapAboveMascot = when {
+            h >= 460.dp -> 20.dp
+            h >= 320.dp -> 8.dp
+            else -> 4.dp
+        }
+        val gapAboveHeadline = when {
+            h >= 460.dp -> 18.dp
+            h >= 320.dp -> 8.dp
+            else -> 4.dp
+        }
+        val gapAboveCards = when {
+            h >= 460.dp -> 24.dp
+            h >= 320.dp -> 10.dp
+            else -> 6.dp
+        }
         val cardGap = if (h >= 400.dp) 8.dp else 6.dp
 
         Column(
@@ -293,7 +306,7 @@ private fun EmptyState(onStarter: (String) -> Unit, modifier: Modifier = Modifie
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
+                if (showBubble) Text(
                     "Hi, I'm In. Tap something to start.",
                     fontSize = 13.sp,
                     color = c.ink,
