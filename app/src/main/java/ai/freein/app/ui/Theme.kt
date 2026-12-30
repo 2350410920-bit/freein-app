@@ -1,7 +1,6 @@
 package ai.freein.app.ui
 
 import ai.freein.app.R
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -82,7 +81,7 @@ private val MaliTypography: Typography = with(Typography()) {
 }
 
 @Composable
-fun FreeinTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun FreeinTheme(dark: Boolean = true, content: @Composable () -> Unit) {
     val c = if (dark) DarkFreein else LightFreein
     // The stock components (dialog, text field, button) read these, so they follow the same
     // palette without being restyled one by one. error is ink on purpose: there is no red.

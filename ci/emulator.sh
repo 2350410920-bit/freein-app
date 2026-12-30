@@ -9,6 +9,10 @@ set -uo pipefail
 A=/usr/local/lib/android/sdk/platform-tools/adb
 R=0
 
+# 393x780dp, the artboard's proportions: 1080/440*160 = 392.7, 2144/440*160 = 779.6.
+$A shell wm size 1080x2144 || true
+$A shell wm density 440 || true
+
 ./gradlew --no-daemon --stacktrace assembleDebug assembleDebugAndroidTest || R=$?
 
 $A install -r -t app/build/outputs/apk/debug/app-debug.apk || R=1
@@ -17,7 +21,7 @@ $A shell am instrument -w -e class ai.freein.app.AgentFlowTest ai.freein.app.tes
 grep -q 'OK (' instrumentation.txt || R=1
 
 mkdir -p shots
-for f in 0-home 1-streaming 2-approval 3-done 4-failure; do
+for f in 0-home 1-streaming 2-approval 3-done 4-failure 5-empty-portrait 6-empty-landscape 7-empty-keyboard; do
   $A exec-out run-as ai.freein.app cat "files/shots/$f.png" > "shots/$f.png" 2>/dev/null
   [ "$(head -c 8 "shots/$f.png" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] || rm -f "shots/$f.png"
 done

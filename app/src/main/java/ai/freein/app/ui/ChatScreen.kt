@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -79,15 +81,36 @@ fun ChatScreen(vm: ChatViewModel) {
         if (total > 0) listState.animateScrollToItem(total - 1)
     }
 
-    Scaffold(
-        containerColor = Freein.colors.bg,
+    Box(modifier = Modifier.fillMaxSize().background(Freein.colors.bg)) {
+        DotGrid(modifier = Modifier.fillMaxSize())
+        Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Freein.colors.bg,
                     titleContentColor = Freein.colors.ink,
                 ),
-                title = { Text("freein", fontFamily = Mali, fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "freein",
+                            fontFamily = Mali,
+                            fontWeight = FontWeight.Bold,
+                            fontStyle = FontStyle.Italic,
+                            fontSize = 20.sp,
+                        )
+                        Text(
+                            "bot",
+                            fontSize = 11.sp,
+                            color = Freein.colors.ink2,
+                            modifier = Modifier
+                                .padding(start = 8.dp)
+                                .border(1.dp, Freein.colors.line2, RoundedCornerShape(50))
+                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                        )
+                    }
+                },
                 actions = {
                     ModelPicker(
                         models = state.models.map { it.label ?: it.id },
@@ -114,7 +137,7 @@ fun ChatScreen(vm: ChatViewModel) {
                     modifier = Modifier
                         .weight(1f)
                         .testTag("input"),
-                    placeholder = { Text("Ask the agent to do something") },
+                    placeholder = { Text("Ask In anything…") },
                     maxLines = 4,
                 )
                 Button(
@@ -128,15 +151,27 @@ fun ChatScreen(vm: ChatViewModel) {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                     modifier = Modifier
                         .padding(start = 8.dp)
-                        .size(52.dp)
+                        .size(48.dp)
                         .testTag("send"),
                 ) {
-                    Text(if (state.running) "…" else "↑", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(if (state.running) "…" else "↑", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 }
+            }
+            if (state.messages.isEmpty()) {
+                Text(
+                    "Free, because sponsors pay for it.",
+                    fontSize = 11.sp,
+                    color = Freein.colors.ink2,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                )
             }
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            if (state.messages.isEmpty()) {
+                ModelTicker(state.models.map { it.label ?: it.id })
+            }
             if (state.modelsError != null && state.messages.isEmpty()) {
                 Text(
                     text = "Could not load models: ${state.modelsError}",
@@ -165,6 +200,7 @@ fun ChatScreen(vm: ChatViewModel) {
             }
         }
     }
+    }
 
     state.approval?.let { approval ->
         ApprovalDialog(approval = approval, onAnswer = { vm.answerApproval(it) })
@@ -186,28 +222,41 @@ fun ChatScreen(vm: ChatViewModel) {
 private fun EmptyState(workspacePath: String, onStarter: (String) -> Unit) {
     val c = Freein.colors
     Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 36.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Mascot(modifier = Modifier.size(128.dp), color = c.ink, eyeColor = c.bg)
         Text(
-            "A coding agent on your phone.",
-            fontSize = 21.sp,
+            "Hi, I'm In. Tap something to start.",
+            fontSize = 13.sp,
+            color = c.ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .border(1.dp, c.line2, RoundedCornerShape(50))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        Mascot(
+            modifier = Modifier.padding(top = 20.dp).size(168.dp),
+            color = c.ink,
+            eyeColor = c.bg,
+        )
+        Text(
+            "What can I help you with today?",
+            fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             color = c.ink,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = 18.dp),
         )
         Text(
             "It reads, writes and runs things in one folder. Every write and every command waits for you.",
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             color = c.ink2,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = 8.dp),
         )
-        Starter(">_", "Look at this folder", "List what is in it and say what it is",
-            "List what is in this folder and tell me what it is", onStarter, Modifier.padding(top = 20.dp))
-        Starter("{ }", "Fix an error", "Paste the error and the file it came from",
+        Starter(">_", "Install freein", "One command in the terminal",
+            "How do I install freein?", onStarter, Modifier.padding(top = 24.dp))
+        Starter("{ }", "Fix an error", "Paste the error message",
             "Fix this error: ", onStarter, Modifier.padding(top = 8.dp))
         Text(
             "Workspace: $workspacePath",
@@ -215,9 +264,48 @@ private fun EmptyState(workspacePath: String, onStarter: (String) -> Unit) {
             fontFamily = FontFamily.Monospace,
             color = c.ink2,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 18.dp),
+            modifier = Modifier.padding(top = 16.dp),
         )
     }
+}
+
+/**
+ * The dot grid the artboard puts behind the empty state: one row and column of dots every
+ * 18dp, in the line colour, so it reads as texture rather than pattern.
+ */
+@Composable
+private fun DotGrid(modifier: Modifier = Modifier) {
+    val dot = Freein.colors.line
+    Canvas(modifier = modifier) {
+        val step = 18.dp.toPx()
+        val radius = 1.1f.dp.toPx()
+        var y = step
+        while (y < size.height) {
+            var x = step
+            while (x < size.width) {
+                drawCircle(color = dot, radius = radius, center = Offset(x, y))
+                x += step
+            }
+            y += step
+        }
+    }
+}
+
+/** The strip of model ids under the bar, the way the artboard has it. */
+@Composable
+private fun ModelTicker(models: List<String>) {
+    if (models.isEmpty()) return
+    Text(
+        text = models.joinToString("  /  "),
+        fontFamily = FontFamily.Monospace,
+        fontSize = 11.sp,
+        color = Freein.colors.ink2,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
 
 /**
@@ -278,18 +366,18 @@ private fun Starter(
             .fillMaxWidth()
             .border(1.dp, c.line, shape)
             .clickable { onStarter(prompt) }
-            .padding(14.dp),
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             mark,
             fontFamily = FontFamily.Monospace,
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             color = c.ink2,
-            modifier = Modifier.width(30.dp),
+            modifier = Modifier.width(32.dp),
         )
         Column {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = c.ink)
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.ink)
             Text(sub, fontSize = 12.sp, color = c.ink2)
         }
     }
@@ -299,7 +387,7 @@ private fun Starter(
 private fun MessageBubble(message: UiMessage) {
     val c = Freein.colors
     val isUser = message.role == "user"
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     val background = if (isUser) c.ink else c.bg2
     val textColor = when {
         isUser -> c.bg
@@ -318,7 +406,7 @@ private fun MessageBubble(message: UiMessage) {
                 Text(
                     text = if (message.text.isEmpty()) "…" else message.text,
                     color = textColor,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontFamily = Mali,
                 )
             }
@@ -338,9 +426,9 @@ private fun ActivityCard(item: ActivityItem) {
                     text = if (item.pending) "● " else if (item.ok) "✓ " else "✕ ",
                     color = if (item.pending) Freein.colors.ink2 else Freein.colors.ink,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                 )
-                Text(item.title, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Freein.colors.ink)
+                Text(item.title, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Freein.colors.ink)
                 Text("  ${item.tool}", fontSize = 11.sp, color = Freein.colors.ink2, fontFamily = FontFamily.Monospace)
             }
             SelectionContainer {
@@ -350,8 +438,8 @@ private fun ActivityCard(item: ActivityItem) {
                     fontFamily = FontFamily.Monospace,
                     color = Freein.colors.ink2,
                     modifier = Modifier
-                        .padding(top = 6.dp)
-                        .heightIn(max = 260.dp)
+                        .padding(top = 8.dp)
+                        .heightIn(max = 256.dp)
                         .verticalScroll(rememberScrollState()),
                 )
             }

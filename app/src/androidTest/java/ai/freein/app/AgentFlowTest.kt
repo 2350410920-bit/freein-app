@@ -1,6 +1,7 @@
 package ai.freein.app
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -94,6 +95,26 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
         shot("0-home")
+    }
+
+    /**
+     * The empty state on its own, for looking at next to the artboard: portrait, landscape,
+     * and with the keyboard open. Same launch as the flow test, so it is the real screen.
+     */
+    @Test
+    fun emptyStateShots() {
+        shot("5-empty-portrait")
+
+        scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        Thread.sleep(2000)
+        shot("6-empty-landscape")
+
+        scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        Thread.sleep(2000)
+
+        compose.onNodeWithTag("input").performClick()
+        Thread.sleep(1500)
+        shot("7-empty-keyboard")
     }
 
     @After
