@@ -152,6 +152,27 @@ jobs:
           ls -la shots || true
           grep -E 'ai.freein|AndroidRuntime' logcat.txt | tail -100 || true
 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-screenshots
+          path: shots
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-logcat
+          path: logcat.txt
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-test-report
+          path: app/build/reports/androidTests/connected
+          if-no-files-found: ignore
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [ build, emulator ]
