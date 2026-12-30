@@ -435,7 +435,19 @@ private fun MessageBubble(message: UiMessage) {
         message.error -> c.ink2
         else -> c.ink
     }
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+    ) {
+        // The bot answers with its face beside them, the way the page does it. The user's own
+        // words get no avatar: there is only one speaker to identify.
+        if (!isUser) {
+            Mascot(
+                modifier = Modifier.padding(end = 8.dp, top = 2.dp).size(26.dp),
+                color = c.ink,
+                eyeColor = c.bg,
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
