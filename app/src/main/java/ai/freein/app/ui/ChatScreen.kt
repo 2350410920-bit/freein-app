@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -197,6 +198,9 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
+            if (state.messages.isEmpty()) {
+                EmptyState(onStarter = { input = it }, modifier = Modifier.weight(1f))
+            } else {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -206,9 +210,6 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (state.messages.isEmpty()) {
-                    item { EmptyState(onStarter = { input = it }) }
-                }
                 if (state.messages.isNotEmpty()) {
                     item {
                         Column(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
@@ -233,6 +234,7 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
                     items(state.activity, key = { it.id }) { item -> ActivityCard(item) }
                 }
             }
+            }
         }
     }
     }
@@ -255,38 +257,71 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
 }
 
 @Composable
-private fun EmptyState(onStarter: (String) -> Unit) {
+private fun EmptyState(onStarter: (String) -> Unit, modifier: Modifier = Modifier) {
     val c = Freein.colors
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            "Hi, I'm In. Tap something to start.",
-            fontSize = 13.sp,
-            color = c.ink,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .border(1.dp, c.line2, RoundedCornerShape(50))
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-        Mascot(
-            modifier = Modifier.padding(top = 20.dp).size(168.dp),
-            color = c.ink,
-            eyeColor = c.bg,
-        )
-        Text(
-            "What can I help you with today?",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = c.ink,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 18.dp),
-        )
-        Starter(">_", "Install freein", "One command in the terminal",
-            "How do I install freein?", onStarter, Modifier.padding(top = 24.dp))
-        Starter("{ }", "Fix an error", "Paste the error message",
-            "Fix this error: ", onStarter, Modifier.padding(top = 8.dp))
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // The cards are the only thing to tap, so they keep their height. Everything above
+        // them gives way as the screen gets shorter: mascot first, then the gaps, then the
+        // headline. Landscape on a phone is about 390dp tall, which is where this matters.
+        val h = maxHeight
+        val mascot = when {
+            h >= 600.dp -> 168.dp
+            h >= 520.dp -> 140.dp
+            h >= 460.dp -> 116.dp
+            h >= 400.dp -> 88.dp
+            else -> 64.dp
+        }
+        val headline = when {
+            h >= 460.dp -> 22.sp
+            h >= 400.dp -> 19.sp
+            else -> 17.sp
+        }
+        val gapAboveMascot = if (h >= 460.dp) 20.dp else 8.dp
+        val gapAboveHeadline = if (h >= 460.dp) 18.dp else 8.dp
+        val gapAboveCards = if (h >= 460.dp) 24.dp else 10.dp
+        val cardGap = if (h >= 400.dp) 8.dp else 6.dp
+
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // If even the smallest of those does not fit, this scrolls rather than crops.
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "Hi, I'm In. Tap something to start.",
+                    fontSize = 13.sp,
+                    color = c.ink,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .border(1.dp, c.line2, RoundedCornerShape(50))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                Mascot(
+                    modifier = Modifier.padding(top = gapAboveMascot).size(mascot),
+                    color = c.ink,
+                    eyeColor = c.bg,
+                )
+                Text(
+                    "What can I help you with today?",
+                    fontSize = headline,
+                    fontWeight = FontWeight.Bold,
+                    color = c.ink,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = gapAboveHeadline),
+                )
+            }
+            Starter(">_", "Install freein", "One command in the terminal",
+                "How do I install freein?", onStarter, Modifier.padding(top = gapAboveCards))
+            Starter("{ }", "Fix an error", "Paste the error message",
+                "Fix this error: ", onStarter, Modifier.padding(top = cardGap).padding(bottom = 12.dp))
+        }
     }
 }
 
