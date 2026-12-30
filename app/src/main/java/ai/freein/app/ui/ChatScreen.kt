@@ -1,12 +1,17 @@
 package ai.freein.app.ui
 
 import ai.freein.app.AppSettings
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -15,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -44,9 +51,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -67,9 +80,14 @@ fun ChatScreen(vm: ChatViewModel) {
     }
 
     Scaffold(
+        containerColor = Freein.colors.bg,
         topBar = {
             TopAppBar(
-                title = { Text("freein", fontWeight = FontWeight.SemiBold) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Freein.colors.bg,
+                    titleContentColor = Freein.colors.ink,
+                ),
+                title = { Text("freein", fontFamily = Mali, fontWeight = FontWeight.Bold, fontSize = 20.sp) },
                 actions = {
                     ModelPicker(
                         models = state.models.map { it.label ?: it.id },
@@ -106,11 +124,14 @@ fun ChatScreen(vm: ChatViewModel) {
                         vm.send(text)
                     },
                     enabled = !state.running && input.isNotBlank(),
+                    shape = CircleShape,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                     modifier = Modifier
                         .padding(start = 8.dp)
+                        .size(52.dp)
                         .testTag("send"),
                 ) {
-                    Text(if (state.running) "…" else "Send")
+                    Text(if (state.running) "…" else "↑", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
         },
@@ -119,7 +140,7 @@ fun ChatScreen(vm: ChatViewModel) {
             if (state.modelsError != null && state.messages.isEmpty()) {
                 Text(
                     text = "Could not load models: ${state.modelsError}",
-                    color = MaterialTheme.colorScheme.error,
+                    color = Freein.colors.ink2,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
@@ -134,11 +155,11 @@ fun ChatScreen(vm: ChatViewModel) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (state.messages.isEmpty()) {
-                    item { EmptyState(state.workspacePath) }
+                    item { EmptyState(state.workspacePath, onStarter = { input = it }) }
                 }
                 items(state.messages, key = { it.id }) { message -> MessageBubble(message) }
                 if (state.activity.isNotEmpty()) {
-                    item { Text("Agent activity", fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(top = 8.dp)) }
+                    item { Text("Agent activity", fontSize = 11.sp, color = Freein.colors.ink2, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 8.dp)) }
                     items(state.activity, key = { it.id }) { item -> ActivityCard(item) }
                 }
             }
@@ -162,39 +183,135 @@ fun ChatScreen(vm: ChatViewModel) {
 }
 
 @Composable
-private fun EmptyState(workspacePath: String) {
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 48.dp)) {
-        Text("A coding agent for your phone", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+private fun EmptyState(workspacePath: String, onStarter: (String) -> Unit) {
+    val c = Freein.colors
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Mascot(modifier = Modifier.size(128.dp), color = c.ink, eyeColor = c.bg)
         Text(
-            "It reads, writes and runs things inside one folder. Every write and every shell command waits for your approval.",
+            "A coding agent on your phone.",
+            fontSize = 21.sp,
+            fontWeight = FontWeight.Bold,
+            color = c.ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        Text(
+            "It reads, writes and runs things in one folder. Every write and every command waits for you.",
             fontSize = 13.sp,
-            color = Color.Gray,
+            color = c.ink2,
+            textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 6.dp),
         )
+        Starter(">_", "Look at this folder", "List what is in it and say what it is",
+            "List what is in this folder and tell me what it is", onStarter, Modifier.padding(top = 20.dp))
+        Starter("{ }", "Fix an error", "Paste the error and the file it came from",
+            "Fix this error: ", onStarter, Modifier.padding(top = 8.dp))
         Text(
             "Workspace: $workspacePath",
             fontSize = 11.sp,
             fontFamily = FontFamily.Monospace,
-            color = Color.Gray,
-            modifier = Modifier.padding(top = 12.dp),
+            color = c.ink2,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 18.dp),
         )
+    }
+}
+
+/**
+ * The mascot, drawn from the same path the web page uses: a blob, two eyes, a smile and an
+ * antenna. Scaled from its 120x120 viewBox, so it is the same character on both surfaces.
+ */
+@Composable
+private fun Mascot(modifier: Modifier = Modifier, color: Color, eyeColor: Color) {
+    Canvas(modifier = modifier) {
+        val s = size.minDimension / 120f
+        fun p(x: Float, y: Float) = Offset(x * s, y * s)
+
+        // antenna
+        drawCircle(color, radius = 7f * s, center = p(89f, 13f))
+        val stem = Path().apply {
+            moveTo(60f * s, 34f * s)
+            cubicTo(54f * s, 20f * s, 66f * s, 8f * s, 78f * s, 16f * s)
+        }
+        drawPath(stem, color, style = Stroke(width = 4.5f * s, cap = StrokeCap.Round))
+
+        // body: the same four curves as the page's path, not an oval that stands in for it
+        val body = Path().apply {
+            moveTo(60f * s, 31f * s)
+            cubicTo(91f * s, 31f * s, 106f * s, 50f * s, 106f * s, 73f * s)
+            cubicTo(106f * s, 98f * s, 87f * s, 111f * s, 60f * s, 111f * s)
+            cubicTo(33f * s, 111f * s, 14f * s, 98f * s, 14f * s, 73f * s)
+            cubicTo(14f * s, 50f * s, 29f * s, 31f * s, 60f * s, 31f * s)
+            close()
+        }
+        drawPath(body, color)
+
+        // eyes
+        drawOval(eyeColor, topLeft = p(39f, 58f), size = Size(12f * s, 18f * s))
+        drawOval(eyeColor, topLeft = p(69f, 58f), size = Size(12f * s, 18f * s))
+
+        // smile
+        val smile = Path().apply {
+            moveTo(51f * s, 85f * s)
+            quadraticBezierTo(60f * s, 93f * s, 69f * s, 85f * s)
+        }
+        drawPath(smile, eyeColor, style = Stroke(width = 4.5f * s, cap = StrokeCap.Round))
+    }
+}
+
+@Composable
+private fun Starter(
+    mark: String,
+    title: String,
+    sub: String,
+    prompt: String,
+    onStarter: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Freein.colors
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, c.line, shape)
+            .clickable { onStarter(prompt) }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            mark,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
+            color = c.ink2,
+            modifier = Modifier.width(30.dp),
+        )
+        Column {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = c.ink)
+            Text(sub, fontSize = 12.sp, color = c.ink2)
+        }
     }
 }
 
 @Composable
 private fun MessageBubble(message: UiMessage) {
+    val c = Freein.colors
     val isUser = message.role == "user"
-    val background = when {
-        message.error -> Color(0xFF3A1420)
-        isUser -> Color(0xFF1D2B4F)
-        else -> Color(0xFF16161C)
+    val shape = RoundedCornerShape(14.dp)
+    val background = if (isUser) c.ink else c.bg2
+    val textColor = when {
+        isUser -> c.bg
+        message.error -> c.ink2
+        else -> c.ink
     }
-    val textColor = if (message.error) Color(0xFFFF8A9B) else Color(0xFFE9E9F0)
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start) {
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .background(background, RoundedCornerShape(14.dp))
+                .background(background, shape)
+                .then(if (isUser) Modifier else Modifier.border(1.dp, if (message.error) c.line2 else c.line, shape))
                 .padding(12.dp),
         ) {
             SelectionContainer {
@@ -202,6 +319,7 @@ private fun MessageBubble(message: UiMessage) {
                     text = if (message.text.isEmpty()) "…" else message.text,
                     color = textColor,
                     fontSize = 14.sp,
+                    fontFamily = Mali,
                 )
             }
         }
@@ -212,28 +330,25 @@ private fun MessageBubble(message: UiMessage) {
 private fun ActivityCard(item: ActivityItem) {
     Card(
         modifier = Modifier.fillMaxWidth().testTag("activity-${item.tool}"),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF121218)),
+        colors = CardDefaults.cardColors(containerColor = Freein.colors.bg2),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (item.pending) "● " else if (item.ok) "✓ " else "✕ ",
-                    color = when {
-                        item.pending -> Color(0xFFE8C46A)
-                        item.ok -> Color(0xFF6AD39B)
-                        else -> Color(0xFFFF8A9B)
-                    },
+                    color = if (item.pending) Freein.colors.ink2 else Freein.colors.ink,
+                    fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
                 )
-                Text(item.title, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                Text("  ${item.tool}", fontSize = 11.sp, color = Color.Gray)
+                Text(item.title, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Freein.colors.ink)
+                Text("  ${item.tool}", fontSize = 11.sp, color = Freein.colors.ink2, fontFamily = FontFamily.Monospace)
             }
             SelectionContainer {
                 Text(
                     item.detail,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = Color(0xFFB9B9C6),
+                    color = Freein.colors.ink2,
                     modifier = Modifier
                         .padding(top = 6.dp)
                         .heightIn(max = 260.dp)
@@ -254,7 +369,7 @@ private fun ApprovalDialog(approval: ApprovalRequest, onAnswer: (Boolean) -> Uni
                 Text(
                     if (approval.diff != null) "This is what will change:" else "This is what will run:",
                     fontSize = 12.sp,
-                    color = Color.Gray,
+                    color = Freein.colors.ink2,
                 )
                 SelectionContainer {
                     Text(
@@ -335,7 +450,7 @@ private fun SettingsDialog(settings: AppSettings, onDismiss: () -> Unit, onSave:
                     singleLine = true,
                     modifier = Modifier.testTag("model-field"),
                 )
-                Text("The key stays in this app's private storage. Nothing is sent anywhere except the endpoint above.", fontSize = 11.sp, color = Color.Gray)
+                Text("The key stays in this app's private storage. Nothing is sent anywhere except the endpoint above.", fontSize = 11.sp, color = Freein.colors.ink2)
             }
         },
         confirmButton = {

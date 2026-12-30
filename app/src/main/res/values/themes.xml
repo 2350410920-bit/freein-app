@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Freein" parent="android:Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#0B0B0F</item>
-        <item name="android:navigationBarColor">#0B0B0F</item>
+    <!-- The same two values the site and the bot page use: #ffffff light, #0b0b0b dark. -->
+    <style name="Theme.Freein" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#ffffff</item>
+        <item name="android:navigationBarColor">#ffffff</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>
