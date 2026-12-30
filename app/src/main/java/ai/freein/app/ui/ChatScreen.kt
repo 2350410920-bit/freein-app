@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -155,7 +154,6 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
                     onValueChange = { input = it },
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
                         .testTag("input"),
                     placeholder = { Text("Ask In anything…") },
                     singleLine = true,
@@ -415,7 +413,9 @@ private fun Starter(
             fontFamily = FontFamily.Monospace,
             fontSize = 12.sp,
             color = c.ink2,
-            modifier = Modifier.width(18.dp).padding(top = 2.dp),
+            modifier = Modifier.width(26.dp).padding(top = 2.dp),
+            maxLines = 1,
+            softWrap = false,
         )
         Column(modifier = Modifier.padding(start = 10.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.ink)
