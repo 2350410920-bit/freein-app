@@ -1,0 +1,73 @@
+name: backup-signing-key
+
+# One-off. Copies the Android upload keystore out of this repo's secrets into the private
+# repo 2350410920-bit/freein-app-signing, which is the second copy of the key that signs
+# ai.freein.app. Nothing here prints key material: the only thing echoed is the keystore
+# alias and the certificate fingerprint, both of which are already in the build logs.
+#
+# Manual only, and meant to be deleted once it has run.
+on:
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore the keystore and describe it
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/backup"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/backup/freein-upload.jks"
+          printf '%s\n' "$STORE_PASSWORD" > "$RUNNER_TEMP/backup/store-password.txt"
+          printf '%s\n' "$KEY_PASSWORD" > "$RUNNER_TEMP/backup/key-password.txt"
+          printf '%s\n' "$KEY_ALIAS" > "$RUNNER_TEMP/backup/key-alias.txt"
+          {
+            echo "# freein-app Android upload keystore"
+            echo
+            echo "The key that signs ai.freein.app. Losing it means every future build needs a"
+            echo "new signature, and everyone who already installed has to uninstall first."
+            echo
+            echo "| file | what |"
+            echo "| --- | --- |"
+            echo "| freein-upload.jks | the keystore, JKS, the same bytes as the freein-app secret SIGNING_KEYSTORE_B64 |"
+            echo "| key-alias.txt | the key alias |"
+            echo "| store-password.txt | the keystore password |"
+            echo "| key-password.txt | the key password |"
+            echo
+            echo "Check it with:"
+            echo
+            echo '    keytool -list -v -keystore freein-upload.jks -storepass "$(cat store-password.txt)"'
+            echo
+            echo "A correct release build of freein-app reports this signer:"
+            echo
+            echo "    SHA-256 f7cec787b6c44f45f323e21ecce7f8c4253095644117f8b425b70eada94d6beb"
+            echo
+            echo "That digest is pinned in freein-app's CI, which fails a release signed by anything else."
+          } > "$RUNNER_TEMP/backup/README.md"
+          echo "keystore restored, $(stat -c%s "$RUNNER_TEMP/backup/freein-upload.jks") bytes"
+          keytool -list -v -keystore "$RUNNER_TEMP/backup/freein-upload.jks" -storepass "$STORE_PASSWORD" 2>/dev/null | grep -E 'Alias name|SHA256:' | head -4
+
+      - name: Push it to the private backup repo
+        env:
+          SSH_KEY: ${{ secrets.BACKUP_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_backup
+          chmod 600 ~/.ssh/id_backup
+          ssh-keyscan -H github.com >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND='ssh -i ~/.ssh/id_backup -o IdentitiesOnly=yes'
+          cd "$RUNNER_TEMP"
+          git clone --quiet git@github.com:2350410920-bit/freein-app-signing.git backup-repo
+          cp backup/freein-upload.jks backup/store-password.txt backup/key-password.txt backup/key-alias.txt backup/README.md backup-repo/
+          cd backup-repo
+          git -c user.name='freein backup' -c user.email='backup@freein.ai' add -A
+          git -c user.name='freein backup' -c user.email='backup@freein.ai' commit -q -m 'upload keystore backup'
+          git push --quiet origin HEAD:main
+          echo "pushed. files now in the private repo:"
+          git ls-files
