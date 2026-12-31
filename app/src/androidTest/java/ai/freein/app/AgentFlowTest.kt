@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -172,9 +173,7 @@ class AgentFlowTest {
         compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
         // Same reason as the good code below: the keyboard covers Continue, so the tap would land
         // on the keyboard and the code would never be sent.
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-        compose.waitForIdle()
-        compose.onNodeWithTag("invite-submit").performClick()
+        compose.onNodeWithTag("invite-code").performImeAction()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
         }
@@ -185,10 +184,7 @@ class AgentFlowTest {
         compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
         // The keyboard covers Continue at this height, so a tap lands on the keyboard instead of the
         // button and the code is never sent. Close the keyboard first.
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-        compose.waitForIdle()
-        Thread.sleep(600)
-        compose.onNodeWithTag("invite-submit").performClick()
+        compose.onNodeWithTag("invite-code").performImeAction()
         Thread.sleep(2_500)
         shot("11a-after-good-code")
         compose.waitUntil(20_000) {
