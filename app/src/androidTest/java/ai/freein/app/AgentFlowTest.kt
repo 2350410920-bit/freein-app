@@ -162,6 +162,10 @@ class AgentFlowTest {
         }
         shot("9-invite-wrong")
         compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
+        // The keyboard covers Continue at this height, so a tap lands on the keyboard and the code
+        // is never sent. Close the keyboard first.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
         compose.onNodeWithTag("invite-submit").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
@@ -353,8 +357,12 @@ class AgentFlowTest {
 
     @After
     fun tearDown() {
-        scenario.close()
-        server.shutdown()
+        if (::scenario.isInitialized) scenario.close()
+        try {
+            server.shutdown()
+        } catch (e: Exception) {
+            println("teardown: server shutdown gave up: " + e.message)
+        }
     }
 
     @Test
