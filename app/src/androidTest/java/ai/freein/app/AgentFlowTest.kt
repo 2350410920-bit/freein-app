@@ -41,6 +41,9 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(AndroidJUnit4::class)
 class AgentFlowTest {
 
+    private val STATE_JSON = """{"state":{"pending":null,"runs":[],"routines":{},"updated_at":"2026-12-31T06:00:00Z"}}"""
+
+
     @get:Rule
     val compose = createEmptyComposeRule()
 
@@ -249,6 +252,80 @@ class AgentFlowTest {
             Thread.sleep(10_000)
             shot("15-bot-direct-loaded")
         }
+    }
+
+    /**
+     * The native console with a run in it. The worker's own endpoints are mocked here so a run can
+     * be started and watched without a code or a runner: what this proves is the screen, not the
+     * service. Two shots, one while the card is moving and one after the turn says it is done.
+     */
+    @Test
+    fun consoleRunShots() {
+        scenario.close()
+        var livePolls = 0
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(req: RecordedRequest): MockResponse {
+                val path = req.path ?: ""
+                return when {
+                    path.startsWith("/api/codes/enter") -> MockResponse().setResponseCode(200)
+                        .addHeader("set-cookie", "bcode=TEST.SIG; Path=/")
+                        .setBody("""{"ok":true}""")
+                    path.startsWith("/api/state") -> MockResponse().setBody(STATE_JSON)
+                    path.startsWith("/api/say") -> MockResponse().setBody("""{"ok":true,"live":"lv-test"}""")
+                    path.startsWith("/api/app/live") -> {
+                        livePolls++
+                        val done = livePolls >= 5
+                        MockResponse().setBody(liveEvents(done))
+                    }
+                    else -> MockResponse().setResponseCode(404).setBody("{}")
+                }
+            }
+        }
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("freein", Context.MODE_PRIVATE)
+            .edit().clear()
+            .putString("baseUrl", server.url("/v1").toString())
+            .putString("invite", "TEST-INVITE")
+            .commit()
+
+        val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+            .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
+            .putExtra(MainActivity.EXTRA_OPEN_BOT, true)
+        scenario = ActivityScenario.launch(intent)
+
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("consoleList").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("consoleComposer").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("consoleComposer").performTextInput("uname -s in one short line")
+        compose.onNodeWithTag("consoleSend").performClick()
+
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("reading notes.txt", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        Thread.sleep(1_200)
+        shot("16-console-running")
+
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText("bread added", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        Thread.sleep(1_200)
+        shot("17-console-done")
+    }
+
+    private fun liveEvents(done: Boolean): String {
+        val events = mutableListOf(
+            """{"seq":1,"k":"status","s":"running"}""",
+            """{"seq":2,"k":"text","id":"p1","d":"reading notes.txt","r":"assistant"}""",
+            """{"seq":3,"k":"tool","id":"c1","name":"bash","s":"running","arg":"cat notes.txt"}""",
+            """{"seq":4,"k":"tool","id":"c1","name":"bash","s":"completed","arg":"cat notes.txt","out":"coffee"}""",
+            """{"seq":5,"k":"text","id":"p2","d":"done: bread added to the list","r":"assistant"}"""
+        )
+        if (done) events.add("""{"seq":6,"k":"done","status":"ok"}""")
+        return """{"ok":true,"found":true,"seq":${if (done) 6 else 5},"events":[${events.joinToString(",")}]}"""
     }
 
     @After

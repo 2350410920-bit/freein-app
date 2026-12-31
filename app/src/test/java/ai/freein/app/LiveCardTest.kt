@@ -74,10 +74,14 @@ class LiveCardTest {
     }
 
     @Test
-    fun an_old_record_does_not_end_a_new_card() {
+    fun a_record_older_than_the_grace_does_not_end_a_new_card() {
+        // The page and the phone share one rule: a run record settles a card only when it is no
+        // more than 60 seconds older than the card, because a run can start just before the card
+        // opens. This uses a record 100 seconds older, which is outside that grace, so it must not
+        // settle the card. Do not tighten the grace here without changing page.html to match.
         val card = LiveCard()
-        card.start("lv-5", 10_000)
-        assertFalse(card.fromRun("error", 1_000, "old failure"))
+        card.start("lv-5", 1_000_000)
+        assertFalse(card.fromRun("error", 900_000, "old failure"))
         assertFalse(card.done)
     }
 
