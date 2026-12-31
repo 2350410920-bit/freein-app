@@ -109,25 +109,28 @@ fun ChatScreen(
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable { onBack() }
-                        .testTag("chatBack"),
-                    contentAlignment = Alignment.Center,
-                ) { Text("\u2039", color = D.ink, fontSize = 22.sp) }
+                ai.freein.app.ui.shell.IconCircle(
+                    onClick = onBack,
+                    tag = "chatBack",
+                    borderColor = D.border,
+                ) { ai.freein.app.ui.shell.ChevronLeft(D.ink) }
                 Spacer(Modifier.weight(1f))
-                Mascot(modifier = Modifier.size(30.dp), color = D.ink, eyeColor = D.bg)
+                ai.freein.app.ui.shell.MascotMark(
+                    block = 30.dp,
+                    disc = 28.dp,
+                    discColor = D.ink,
+                    eyeColor = D.bg,
+                    rings = false,
+                    eyeW = 4.dp,
+                    eyeH = 8.dp,
+                    eyeGap = 6.dp,
+                )
                 Spacer(Modifier.weight(1f))
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable { vm.newChat() }
-                        .testTag("newChat"),
-                    contentAlignment = Alignment.Center,
-                ) { Text("+", color = D.ink, fontSize = 20.sp) }
+                ai.freein.app.ui.shell.IconCircle(
+                    onClick = { vm.newChat() },
+                    tag = "newChat",
+                    borderColor = D.border,
+                ) { ai.freein.app.ui.shell.PlusGlyph(D.ink) }
             }
         },
         bottomBar = {
@@ -173,12 +176,11 @@ fun ChatScreen(
                         .testTag("send"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        if (state.running) "\u2026" else "\u2191",
-                        color = D.bg,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    if (state.running) {
+                        Text("…", color = D.bg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        ai.freein.app.ui.shell.ArrowUp(D.bg)
+                    }
                 }
             }
             if (state.messages.isEmpty()) {

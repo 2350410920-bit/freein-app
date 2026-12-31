@@ -29,33 +29,41 @@ fun MascotMark(
     disc: Dp = D.mascotDisc,
     discColor: Color = Color.White,
     eyeColor: Color = D.bg,
+    rings: Boolean = true,
+    eyeW: Dp = 12.dp,
+    eyeH: Dp = 20.dp,
+    eyeGap: Dp = 14.dp,
 ) {
     Box(Modifier.size(block), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(block).clip(CircleShape).border(1.dp, D.ring, CircleShape))
-        Box(Modifier.size(block * 0.66f).clip(CircleShape).border(1.dp, D.ring, CircleShape))
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .offset(x = block * 0.22f, y = block * 0.11f)
-                .size(5.dp)
-                .clip(CircleShape)
-                .background(D.ink2)
-        )
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .offset(x = -block * 0.26f, y = -block * 0.17f)
-                .size(4.dp)
-                .clip(CircleShape)
-                .background(D.ink3)
-        )
+        if (rings) {
+            Box(Modifier.size(block).clip(CircleShape).border(1.dp, D.ring, CircleShape))
+            Box(Modifier.size(block * 0.66f).clip(CircleShape).border(1.dp, D.ring, CircleShape))
+        }
+        if (rings) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(x = block * 0.22f, y = block * 0.11f)
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(D.ink2)
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(x = -block * 0.26f, y = -block * 0.17f)
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(D.ink3)
+            )
+        }
         Box(
             Modifier.size(disc).clip(CircleShape).background(discColor),
             contentAlignment = Alignment.Center,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(eyeGap)) {
                 repeat(2) {
-                    Box(Modifier.width(12.dp).height(20.dp).clip(CircleShape).background(eyeColor))
+                    Box(Modifier.width(eyeW).height(eyeH).clip(CircleShape).background(eyeColor))
                 }
             }
         }

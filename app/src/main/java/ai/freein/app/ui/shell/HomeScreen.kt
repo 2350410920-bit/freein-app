@@ -62,11 +62,11 @@ fun HomeScreen(
     ) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CircleButton(onClick = { menu = !menu }, tag = "home-menu") {
-                IconMenu(D.ink)
+            IconCircle(onClick = { menu = !menu }, tag = "home-menu") {
+                MenuGlyph(D.ink)
             }
             Spacer(Modifier.weight(1f))
-            Text("freein", color = D.ink, fontSize = D.tWordmark, fontWeight = FontWeight.SemiBold)
+            Wordmark()
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier
@@ -169,7 +169,7 @@ private fun Composer(value: String, onValueChange: (String) -> Unit, onSend: () 
                 .clickable { onSend() },
             contentAlignment = Alignment.Center,
         ) {
-            Text("↑", color = D.bg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            ArrowUp(D.bg)
         }
     }
 }
@@ -186,18 +186,6 @@ private fun Chip(label: String, modifier: Modifier = Modifier, onClick: () -> Un
     ) {
         Text(label, color = D.ink2, fontSize = D.tLabel)
     }
-}
-
-@Composable
-private fun CircleButton(onClick: () -> Unit, tag: String, content: @Composable () -> Unit) {
-    Box(
-        Modifier
-            .size(D.avatar)
-            .clip(CircleShape)
-            .testTag(tag)
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) { content() }
 }
 
 @Composable
@@ -232,20 +220,7 @@ private fun MenuRow(label: String, onClick: () -> Unit, tag: String = "") {
     ) {
         Text(label, color = D.ink, fontSize = D.tBody)
         Spacer(Modifier.weight(1f))
-        Text("›", color = D.ink3, fontSize = 16.sp)
+        ChevronRight(D.ink3)
     }
 }
 
-@Composable
-private fun IconMenu(color: androidx.compose.ui.graphics.Color) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        repeat(2) {
-            Box(
-                Modifier
-                    .width(16.dp)
-                    .height(1.5.dp)
-                    .background(color)
-            )
-        }
-    }
-}

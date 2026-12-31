@@ -68,7 +68,7 @@ fun SettingsScreen(
             Box(
                 Modifier.size(32.dp).clip(CircleShape).border(1.dp, D.border, CircleShape).testTag("settings-back").clickable { onBack() },
                 contentAlignment = Alignment.Center,
-            ) { Text("‹", color = D.ink, fontSize = 20.sp) }
+            ) { ChevronLeft(D.ink) }
             Text(
                 "Settings",
                 color = D.ink,
@@ -193,7 +193,7 @@ private fun SettingRow(label: String, value: String, onClick: () -> Unit) {
         Spacer(Modifier.weight(1f))
         Text(value, color = D.ink2, fontSize = D.tBody)
         Spacer(Modifier.width(D.gapXs))
-        Text("›", color = D.ink3, fontSize = 16.sp)
+        ChevronRight(D.ink3)
     }
 }
 
