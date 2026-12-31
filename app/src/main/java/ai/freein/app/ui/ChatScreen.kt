@@ -222,10 +222,20 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
 
+                // The house line marks a completed answer, not "the last thing on screen": an
+                // error, a stopped turn, a tool failure and a half-streamed answer are not answers,
+                // and a sponsor line under a failure reads as if the ad caused it.
+                val lastAnswerIndex = state.messages.indexOfLast { it.role == "assistant" }
+                val turnFinished = !state.running && !state.waiting && !state.turnFailed
                 itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
+                    val finishedAnswer = message.role == "assistant" &&
+                        !message.error &&
+                        !message.stopped &&
+                        message.text.isNotBlank() &&
+                        (index != lastAnswerIndex || turnFinished)
                     MessageBubble(
                         message,
-                        sponsored = index == state.messages.lastIndex && message.role != "user",
+                        sponsored = finishedAnswer,
                         onOpenSettings = { showSettings = true },
                     )
                 }
