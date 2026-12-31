@@ -47,6 +47,7 @@ object D {
     val tH2 = 28.sp          // "Enter your invite", "Settings"
     val tBody = 15.sp        // body and composer
     val tLabel = 13.sp       // chips, buttons
+    val tSub = 17.sp         // Home's "What can I help with?"
     val tCaption = 11.sp     // legal, sponsored, timestamps
 
     // components
@@ -59,5 +60,6 @@ object D {
     val mascot = 240.dp       // the ringed block, frame 3
     val mascotDisc = 91.dp    // the white disc inside it
     val inviteCellH = 68.dp   // frame 2's six boxes
-    val inviteCellW = 48.dp
+    val inviteCellW = 46.dp
+    val inviteCellR = 14.dp
 }

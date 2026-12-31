@@ -90,7 +90,7 @@ fun InviteScreen(baseUrl: String, onAccepted: (String) -> Unit) {
                             .size(width = D.inviteCellW, height = D.inviteCellH)
                             .clip(RoundedCornerShape(D.rChip))
                             .background(if (filled) D.surface else D.bg)
-                            .border(1.dp, if (i == code.length) D.ink else D.border, RoundedCornerShape(D.rChip)),
+                            .border(1.dp, if (i == code.length) D.ink else D.border, RoundedCornerShape(D.inviteCellR)),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (filled) {

@@ -103,7 +103,7 @@ fun HomeScreen(
             Spacer(Modifier.height(D.gapL))
             Text("Hi, $userName", color = D.ink, fontSize = D.tTitle, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(D.gapXs))
-            Text("What can I help with?", color = D.ink2, fontSize = D.tBody)
+            Text("What can I help with?", color = D.ink2, fontSize = D.tSub)
         }
         Spacer(Modifier.weight(1f))
         // The frame puts the pair just above the composer, full width, not under the subtitle.

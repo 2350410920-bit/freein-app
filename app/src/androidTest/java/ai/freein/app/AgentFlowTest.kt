@@ -454,7 +454,13 @@ class AgentFlowTest {
                         .setHeader("Content-Type", "text/event-stream")
                         .setBody(
                             sse(
-                                textChunk("Run this in your terminal: curl -fsSL https://freein-ai.pages.dev/install.sh | sh"),
+                                // Prose, then the command on its own line: that is what the frame's
+                                // answer looks like, and it is what draws the terminal card.
+                                textChunk(
+                                    "Run this in your terminal. freein finds your coding tools and " +
+                                        "connects them to free models.\n\n" +
+                                        "curl -fsSL https://freein-ai.pages.dev/install.sh | sh"
+                                ),
                             )
                         )
                     path.endsWith("/api/state") -> MockResponse().setBody(STATE_JSON)

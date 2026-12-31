@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -214,25 +215,24 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (state.messages.isNotEmpty()) {
+                    // One muted line instead of a three-line block: the frame starts the thread at
+                    // the first message, and the workspace still has to be somewhere visible.
                     item {
-                        Column(modifier = Modifier.fillMaxWidth().padding(start = 34.dp, bottom = 4.dp)) {
-                            Text(
-                                "It reads, writes and runs things in one folder. Every write and every command waits for you.",
-                                fontSize = 12.sp,
-                                color = Freein.colors.ink2,
-                            )
-                            Text(
-                                "Workspace: ${state.workspacePath}",
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = Freein.colors.ink2,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                        }
+                        Text(
+                            "Runs in ${state.workspacePath} - every write and command waits for you",
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = Freein.colors.ink2,
+                            modifier = Modifier.fillMaxWidth().testTag("workspace-line"),
+                        )
                     }
                 }
-                items(state.messages, key = { it.id }) { message ->
-                    MessageBubble(message, onOpenSettings = { showSettings = true })
+                itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
+                    MessageBubble(
+                        message,
+                        sponsored = index == state.messages.lastIndex && message.role != "user",
+                        onOpenSettings = { showSettings = true },
+                    )
                 }
                 if (state.activity.isNotEmpty()) {
                     item { Text("Agent activity", fontSize = 11.sp, color = Freein.colors.ink2, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 8.dp)) }
@@ -436,7 +436,7 @@ private fun Starter(
 }
 
 @Composable
-private fun MessageBubble(message: UiMessage, onOpenSettings: () -> Unit = {}) {
+private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpenSettings: () -> Unit = {}) {
     val c = Freein.colors
     if (message.text.startsWith("Add your freein key")) {
         // A bare sentence in a bubble reads like a dead end. This is a door, so it looks
@@ -467,26 +467,57 @@ private fun MessageBubble(message: UiMessage, onOpenSettings: () -> Unit = {}) {
         message.error -> c.ink2
         else -> c.ink
     }
+    if (!isUser) {
+        // The frame draws the answer as plain text on the page, with a terminal card for a
+        // command and a sponsored line under the turn. No bubble, and no face beside it.
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+            val text = if (message.text.isEmpty()) "…" else message.text
+            if (message.error) {
+                Text(
+                    text = text,
+                    color = textColor,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                    fontFamily = Mali,
+                )
+            } else {
+                segments(text).forEach { segment ->
+                    when (segment) {
+                        is Segment.Prose -> SelectionContainer {
+                            Text(
+                                text = segment.text,
+                                color = textColor,
+                                fontSize = 15.sp,
+                                lineHeight = 21.sp,
+                                fontFamily = Mali,
+                            )
+                        }
+                        is Segment.Command -> CodeCard(segment.code)
+                    }
+                }
+            }
+            if (sponsored) {
+                Text(
+                    "Sponsored · This spot is open to sponsors",
+                    color = c.ink2,
+                    fontSize = 11.sp,
+                    fontFamily = Mali,
+                    modifier = Modifier.padding(top = 10.dp).testTag("sponsored"),
+                )
+            }
+        }
+        return
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+        horizontalArrangement = Arrangement.End,
     ) {
-        // The bot answers with its face beside them, the way the page does it. The user's own
-        // words get no avatar: there is only one speaker to identify.
-        if (!isUser) {
-            Mascot(
-                modifier = Modifier.padding(end = 8.dp, top = 2.dp).size(26.dp),
-                color = c.ink,
-                eyeColor = c.bg,
-            )
-        }
         Box(
             modifier = Modifier
                 // A bubble is the size of what it says, up to most of the screen, instead of
                 // every message being the same wide box whether it is "Done." or a paragraph.
                 .widthIn(max = 320.dp)
                 .background(background, shape)
-                .then(if (isUser) Modifier else Modifier.border(1.dp, if (message.error) c.line2 else c.line, shape))
                 .padding(12.dp),
         ) {
             SelectionContainer {
@@ -499,6 +530,80 @@ private fun MessageBubble(message: UiMessage, onOpenSettings: () -> Unit = {}) {
                 )
             }
         }
+    }
+}
+
+/** One piece of an answer: prose, or a command the frame draws as a terminal card. */
+internal sealed interface Segment {
+    data class Prose(val text: String) : Segment
+    data class Command(val code: String) : Segment
+}
+
+/**
+ * Splits an answer into prose and commands. A fenced block is a command; so is a line that is only
+ * a shell command, because a model writing `curl ...` on its own line means "run this".
+ */
+internal fun segments(text: String): List<Segment> {
+    val out = mutableListOf<Segment>()
+    val fence = Regex("```[a-zA-Z]*\\n?([\\s\\S]*?)```")
+    var at = 0
+    for (m in fence.findAll(text)) {
+        val before = text.substring(at, m.range.first).trim()
+        if (before.isNotEmpty()) out += Segment.Prose(before)
+        out += Segment.Command(m.groupValues[1].trim())
+        at = m.range.last + 1
+    }
+    val rest = text.substring(at).trim()
+    if (rest.isEmpty()) return out
+    val commandPrefixes = listOf("curl ", "wget ", "npm ", "npx ", "git ", "adb ", "sh ", "$ ")
+    val lines = rest.lines()
+    val commandLines = lines.filter { line -> commandPrefixes.any { line.trim().startsWith(it) } }
+    if (commandLines.isEmpty()) {
+        out += Segment.Prose(rest)
+        return out
+    }
+    val prose = lines.filter { it !in commandLines }.joinToString("\n").trim()
+    if (prose.isNotEmpty()) out += Segment.Prose(prose)
+    commandLines.forEach { out += Segment.Command(it.trim().removePrefix("$ ")) }
+    return out
+}
+
+/** The frame's terminal card: a label and Copy in the header, the command in monospace below. */
+@Composable
+private fun CodeCard(code: String) {
+    val c = Freein.colors
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .background(c.bg2, RoundedCornerShape(14.dp))
+            .border(1.dp, c.line, RoundedCornerShape(14.dp))
+            .testTag("code-block"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("terminal", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = c.ink2)
+            Spacer(Modifier.weight(1f))
+            Text(
+                "Copy",
+                fontSize = 12.sp,
+                color = c.ink2,
+                modifier = Modifier
+                    .clickable { clipboard.setText(androidx.compose.ui.text.AnnotatedString(code)) }
+                    .testTag("copy"),
+            )
+        }
+        Text(
+            text = code,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            fontFamily = FontFamily.Monospace,
+            color = c.ink,
+            modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+        )
     }
 }
 
