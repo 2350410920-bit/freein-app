@@ -56,12 +56,29 @@ class LiveCardTest {
     }
 
     @Test
-    fun four_minutes_of_silence_is_said_out_loud_instead_of_counting_forever() {
+    fun twelve_minutes_of_silence_is_said_out_loud_instead_of_counting_forever() {
+        // Twelve, not four: the bot's host restarts for about nine minutes every four hours and a
+        // turn queued inside that window is answered when it comes back. Four declared every
+        // restart a failure before the runner was even back.
         val card = LiveCard()
         card.start("lv-3", 1_000)
         assertFalse(card.checkSilence(1_000 + LiveCard.SILENT_MS - 1))
         assertTrue(card.checkSilence(1_000 + LiveCard.SILENT_MS))
         assertEquals("no signal from the runner", card.label())
+    }
+
+    @Test
+    fun a_successful_record_corrects_a_card_that_gave_up_too_early() {
+        // The card can be declared silent during a restart; when the runner comes back and the run
+        // record says ok, the card must follow it instead of staying failed over a real answer.
+        val card = LiveCard()
+        card.start("lv-6", 1_000)
+        assertTrue(card.checkSilence(1_000 + LiveCard.SILENT_MS))
+        assertEquals("no signal from the runner", card.label())
+        assertTrue(card.fromRun("ok", 1_000 + LiveCard.SILENT_MS + 60_000, "the answer, late"))
+        assertEquals("done", card.label())
+        assertEquals("", card.error)
+        assertEquals("the answer, late", card.answer)
     }
 
     @Test

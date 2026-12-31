@@ -167,17 +167,22 @@ fun ChatScreen(
                         .clip(CircleShape)
                         .background(D.ink)
                         .clickable {
-                            val text = input
-                            if (text.isNotBlank()) {
-                                input = ""
-                                vm.send(text)
+                            if (state.running) {
+                                vm.stop()
+                            } else {
+                                val text = input
+                                if (text.isNotBlank()) {
+                                    input = ""
+                                    vm.send(text)
+                                }
                             }
                         }
-                        .testTag("send"),
+                        .testTag(if (state.running) "stop" else "send"),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.running) {
-                        Text("…", color = D.bg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        // A square, not an ellipsis: the same control stops the turn it started.
+                        Box(Modifier.size(11.dp).clip(RoundedCornerShape(2.dp)).background(D.bg))
                     } else {
                         ai.freein.app.ui.shell.ArrowUp(D.bg)
                     }
@@ -218,11 +223,40 @@ fun ChatScreen(
             ) {
 
                 itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
-                    MessageBubble(
-                        message,
-                        sponsored = index == state.messages.lastIndex && message.role != "user",
-                        onOpenSettings = { showSettings = true },
-                    )
+                    Column {
+                        MessageBubble(
+                            message,
+                            sponsored = index == state.messages.lastIndex && message.role != "user",
+                            onOpenSettings = { showSettings = true },
+                        )
+                        // An ad belongs under a finished answer and nowhere else: not while the turn
+                        // is still waiting, not on an error, not on a turn the person stopped. The
+                        // in-flight answer is only finished once the turn has ended.
+                        val lastAnswerId = state.messages.lastOrNull { it.role == "assistant" }?.id
+                        val turnFinished = !state.running && !state.waiting && !state.turnFailed
+                        if (message.role == "assistant" &&
+                            !message.error &&
+                            !message.stopped &&
+                            message.text.isNotBlank() &&
+                            (message.id != lastAnswerId || turnFinished)
+                        ) {
+                            KoahAnswerAd(
+                                question = questionBefore(state.messages, index),
+                                answer = message.text,
+                                messageId = message.id,
+                            )
+                        }
+                    }
+                }
+                if (state.waiting) {
+                    item {
+                        Text(
+                            ChatViewModel.NO_ANSWER,
+                            fontSize = 13.sp,
+                            color = Freein.colors.ink2,
+                            modifier = Modifier.fillMaxWidth().testTag("waiting-line"),
+                        )
+                    }
                 }
                 if (state.activity.isNotEmpty()) {
                     item { Text("Agent activity", fontSize = 11.sp, color = Freein.colors.ink2, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 8.dp)) }
@@ -249,6 +283,14 @@ fun ChatScreen(
             },
         )
     }
+}
+
+/** The user message this answer belongs to, used as the ad's conversation context. */
+private fun questionBefore(messages: List<UiMessage>, index: Int): String {
+    for (i in index - 1 downTo 0) {
+        if (messages[i].role == "user") return messages[i].text
+    }
+    return ""
 }
 
 @Composable

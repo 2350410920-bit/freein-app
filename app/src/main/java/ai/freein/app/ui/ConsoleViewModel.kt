@@ -118,7 +118,7 @@ class ConsoleViewModel(
                     val liveId = res["live"]?.jsonPrimitive?.content
                     if (liveId.isNullOrBlank()) {
                         // No live id: the worker sent this down the old path, so there is no stream.
-                        _ui.value = _ui.value.copy(notice = "queued. The runner starts in about a minute.")
+                        _ui.value = _ui.value.copy(notice = QUEUED_NOTE)
                         watchRecord()
                     } else {
                         val card = LiveCard().also { it.start(liveId, System.currentTimeMillis()) }
@@ -199,6 +199,14 @@ class ConsoleViewModel(
         }.sortedBy { it.id }
 
     companion object {
+        /**
+         * Said whenever a turn is queued. It is true on this path: the worker holds the run and
+         * answers it when the bot is back, so the sentence can promise the answer.
+         */
+        const val QUEUED_NOTE =
+            "queued. The bot restarts for about nine minutes every four hours; " +
+                "your message is saved and will be answered."
+
         /** "2026-12-31T04:31:07.638Z" to millis, without pulling in a date library. */
         fun atMillis(iso: String): Long = runCatching {
             java.time.Instant.parse(iso).toEpochMilli()

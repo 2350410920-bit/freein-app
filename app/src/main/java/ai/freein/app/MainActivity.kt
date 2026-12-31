@@ -16,6 +16,10 @@ import ai.freein.app.ui.ConsoleViewModel
 import ai.freein.app.ui.ChatViewModel
 import ai.freein.app.ui.FreeinTheme
 import ai.freein.app.ui.InviteGate
+import ai.freein.app.ui.Mali
+import com.koahlabs.android.KoahColorScheme
+import com.koahlabs.android.KoahTheme
+import com.koahlabs.android.ProvideKoahTheme
 import ai.freein.app.ui.shell.ShellScreen
 import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.remember
@@ -40,6 +44,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             var dark by rememberSaveable { mutableStateOf(true) }
             var settings by remember { mutableStateOf(store.load()) }
+            // Koah ads inherit the app's light/dark choice and the same face as the answer text.
+            ProvideKoahTheme(
+                theme = KoahTheme(
+                    colorScheme = if (dark) KoahColorScheme.DARK else KoahColorScheme.LIGHT,
+                    fontFamily = Mali,
+                ),
+            ) {
             FreeinTheme(dark = dark) {
                 Crossfade(targetState = settings.invite.isNotBlank(), label = "door") { hasCode ->
                 if (!hasCode) {
@@ -113,6 +124,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 }
+            }
             }
         }
     }
