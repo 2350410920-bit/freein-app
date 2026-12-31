@@ -512,6 +512,11 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("sign-out").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("sign-out").performClick()
+        // What the app actually shows after the tap, before any wait: if the gate does not come
+        // back, the capture is the evidence of where it went instead of a bare timeout.
+        compose.waitForIdle()
+        Thread.sleep(2_000)
+        shot("22-after-signout")
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
         }
