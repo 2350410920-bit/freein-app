@@ -170,6 +170,10 @@ class AgentFlowTest {
         }
         shot("9-invite-wrong")
         compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
+        // Same reason as the good code below: the keyboard covers Continue, so the tap would land
+        // on the keyboard and the code would never be sent.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
         compose.onNodeWithTag("invite-submit").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
@@ -362,7 +366,9 @@ class AgentFlowTest {
     @After
     fun tearDown() {
         holdChat.set(false)
-        scenario.close()
+        // A test that never reached its launch has no scenario, and closing one that does not
+        // exist must not turn into a second failure on top of the first.
+        if (::scenario.isInitialized) scenario.close()
         // A test that held a response open can leave the server with a socket still sleeping; a
         // failed shutdown there says nothing about the app and must not fail the run.
         try {
