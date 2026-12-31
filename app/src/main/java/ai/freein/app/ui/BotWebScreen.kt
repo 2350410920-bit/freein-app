@@ -179,5 +179,7 @@ private fun openOutside(context: Context, url: String) {
     }
 }
 
-const val DEFAULT_BOT_URL = "https://freein-ai.pages.dev/bot"
+// /app is the user's own console; /bot is the admin page and asks for the admin key, which an
+// ordinary person does not have. The fallback is for them, so it points at /app.
+const val DEFAULT_BOT_URL = "https://freein-ai.pages.dev/app"
 private const val BOT_HOST = "freein-ai.pages.dev"

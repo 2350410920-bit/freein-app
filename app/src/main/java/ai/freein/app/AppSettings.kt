@@ -7,6 +7,8 @@ data class AppSettings(
     val apiKey: String = "",
     val model: String = DEFAULT_MODEL,
     val invite: String = "",
+    /** Stable per install: the endpoint mints a session token against it. */
+    val installId: String = "",
 ) {
     companion object {
         const val DEFAULT_BASE_URL = "https://freein-ai.pages.dev/v1"
@@ -22,6 +24,9 @@ class SettingsStore(context: Context) {
         apiKey = prefs.getString(KEY_API_KEY, null) ?: "",
         model = prefs.getString(KEY_MODEL, null) ?: AppSettings.DEFAULT_MODEL,
         invite = prefs.getString(KEY_INVITE, null) ?: "",
+        installId = prefs.getString(KEY_INSTALL, null) ?: newInstallId().also {
+            prefs.edit().putString(KEY_INSTALL, it).apply()
+        },
     )
 
     fun save(settings: AppSettings) {
@@ -30,6 +35,7 @@ class SettingsStore(context: Context) {
             .putString(KEY_API_KEY, settings.apiKey)
             .putString(KEY_MODEL, settings.model)
             .putString(KEY_INVITE, settings.invite)
+            .putString(KEY_INSTALL, settings.installId)
             .apply()
     }
 
@@ -38,5 +44,9 @@ class SettingsStore(context: Context) {
         const val KEY_API_KEY = "apiKey"
         const val KEY_MODEL = "model"
         const val KEY_INVITE = "invite"
+        const val KEY_INSTALL = "installId"
+
+        /** 32 lowercase hex characters, which is what /session requires. */
+        fun newInstallId(): String = java.util.UUID.randomUUID().toString().replace("-", "")
     }
 }

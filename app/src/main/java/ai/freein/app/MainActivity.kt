@@ -8,6 +8,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import ai.freein.app.net.Session
+import kotlinx.coroutines.runBlocking
 import ai.freein.app.ui.BotWebScreen
 import ai.freein.app.net.ConsoleClient
 import ai.freein.app.ui.ChatScreen
@@ -51,6 +53,20 @@ class MainActivity : ComponentActivity() {
                             val next = settings.copy(invite = code)
                             store.save(next)
                             settings = next
+                            // The code opens the door; the API still wants a Bearer, and a keyless
+                            // request is a 403. Mint one the way the CLI does, off the main thread,
+                            // and say nothing if it fails - the key prompt already explains that.
+                            Thread {
+                                val key = runBlocking { Session.mint(next.baseUrl, next.installId) }
+                                if (key != null) {
+                                    val withKey = next.copy(apiKey = key)
+                                    store.save(withKey)
+                                    runOnUiThread {
+                                        settings = withKey
+                                        vm.updateSettings(withKey)
+                                    }
+                                }
+                            }.start()
                         },
                     )
                 } else {
