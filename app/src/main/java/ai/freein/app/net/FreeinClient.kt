@@ -105,7 +105,7 @@ class FreeinClient {
             .build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IOException("models: HTTP ${response.code} ${body.take(300)}")
+            if (!response.isSuccessful) throw apiError("models", response.code, body)
             json.decodeFromString(ModelList.serializer(), body).data
         }
     }
@@ -140,23 +140,25 @@ class FreeinClient {
         if (!response.isSuccessful) {
             val body = response.body?.string().orEmpty()
             response.close()
-            throw IOException("chat: HTTP ${response.code} ${body.take(500)}")
+            throw apiError("chat", response.code, body)
         }
 
         val calls = LinkedHashMap<Int, MutableCall>()
+        var finished = false
         response.use { resp ->
             val source = resp.body?.source() ?: throw IOException("chat: empty response body")
             while (true) {
                 val line = source.readUtf8Line() ?: break
                 if (line.isBlank() || !line.startsWith("data:")) continue
                 val data = line.removePrefix("data:").trim()
-                if (data == "[DONE]") break
+                if (data == "[DONE]") { finished = true; break }
                 val chunk = try {
                     json.decodeFromString(StreamChunk.serializer(), data)
                 } catch (e: Exception) {
                     continue
                 }
                 for (choice in chunk.choices) {
+                    if (choice.finish_reason != null) finished = true
                     choice.delta.content?.let { text -> if (text.isNotEmpty()) emit(StreamEvent.Text(text)) }
                     for (delta in choice.delta.tool_calls.orEmpty()) {
                         val acc = calls.getOrPut(delta.index) { MutableCall() }
@@ -166,6 +168,12 @@ class FreeinClient {
                     }
                 }
             }
+        }
+
+        // A 200 that stops mid-answer used to render as a complete reply - the sponsor line alone
+        // looked like the answer. No terminator and no tool call means the turn did not finish.
+        if (!finished && calls.isEmpty()) {
+            throw IOException("The answer stopped before it finished.\nThe stream ended without [DONE] - run it again.")
         }
 
         if (calls.isNotEmpty()) {
@@ -184,6 +192,22 @@ class FreeinClient {
         var id: String = ""
         var name: String = ""
         val arguments = StringBuilder()
+    }
+
+    /**
+     * What to show when the endpoint refuses. The body is JSON with a message a person can act on and
+     * a machine code; the raw body in a red bubble ("HTTP 401 {\"error\":...}") tells them nothing.
+     */
+    private fun apiError(what: String, status: Int, body: String): IOException {
+        val shown = runCatching {
+            val o = org.json.JSONObject(body)
+            val err = o.optJSONObject("error")
+            val message = err?.optString("message").orEmpty().ifBlank { o.optString("message") }
+            if (message.isBlank()) return@runCatching ""
+            val code = err?.optString("code").orEmpty()
+            message + "\n" + listOfNotNull(code.ifBlank { null }, "HTTP $status").joinToString(" · ")
+        }.getOrDefault("")
+        return IOException(if (shown.isNotBlank()) shown else "$what: HTTP $status " + body.take(200))
     }
 
     private fun endpoint(baseUrl: String, path: String): String =
