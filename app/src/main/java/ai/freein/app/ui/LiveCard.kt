@@ -44,7 +44,7 @@ class LiveCard {
     private val parts = LinkedHashMap<String, String>()
 
     val answer: String get() = parts.values.lastOrNull().orEmpty()
-    val narration: String get() = parts.values.dropLast(1).joinToString("\n").trim()
+    val narration: String get() = parts.values.toList().dropLast(1).joinToString("\n").trim()
     val running: Boolean get() = id.isNotBlank() && !done
 
     fun start(id: String, now: Long) {
