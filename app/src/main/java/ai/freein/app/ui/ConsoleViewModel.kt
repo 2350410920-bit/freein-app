@@ -70,7 +70,12 @@ class ConsoleViewModel(
                     _ui.value = _ui.value.copy(signedIn = true, notice = "")
                     refresh()
                 }
-                .onFailure { _ui.value = _ui.value.copy(notice = it.message ?: "the code was refused") }
+                .onFailure {
+                    // An exception with no message is what the screen used to hide behind "the code
+                    // was refused"; print the class so a silent failure names itself.
+                    println("CONSOLE-SIGNIN-FAILED " + it.javaClass.name + " : " + it.message)
+                    _ui.value = _ui.value.copy(notice = it.message ?: "the code was refused")
+                }
         }
     }
 
@@ -120,6 +125,7 @@ class ConsoleViewModel(
                     }
                 }
                 .onFailure { e ->
+                    println("CONSOLE-SEND-FAILED " + e.javaClass.name + " : " + e.message)
                     _ui.value = _ui.value.copy(busy = false, notice = e.message ?: "could not send it")
                 }
         }
