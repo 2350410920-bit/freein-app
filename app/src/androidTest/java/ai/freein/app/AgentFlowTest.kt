@@ -60,7 +60,7 @@ class AgentFlowTest {
                 return when {
                     path.endsWith("/api/app/claim") -> {
                         val body = request.body.readUtf8()
-                        if (body.contains("GOOD-CODE")) {
+                        if (body.contains("GOODCD")) {
                             MockResponse().setResponseCode(200)
                                 .setHeader("Content-Type", "application/json")
                                 .setBody("{\"ok\":true}")
@@ -161,7 +161,7 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
         }
         shot("9-invite-wrong")
-        compose.onNodeWithTag("invite-code").performTextInput("WRONG-CODE")
+        compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
         compose.onNodeWithTag("invite-submit").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
@@ -170,7 +170,7 @@ class AgentFlowTest {
         shot("10-invite-rejected")
 
         compose.onNodeWithTag("invite-code").performTextClearance()
-        compose.onNodeWithTag("invite-code").performTextInput("GOOD-CODE")
+        compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
         compose.onNodeWithTag("invite-submit").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
@@ -200,16 +200,22 @@ class AgentFlowTest {
             .putExtra(MainActivity.EXTRA_BOT_URL, "https://freein-ai.pages.dev/bot")
         scenario = ActivityScenario.launch(intent)
 
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("openBot").fetchSemanticsNodes().isNotEmpty()
+        // The console button sits in the Home menu now, and the menu is only in the tree while it is
+        // open, so every tap has to open the menu first.
+        fun openMenu() {
+            if (compose.onAllNodesWithTag("openBot").fetchSemanticsNodes().isEmpty()) {
+                compose.onNodeWithTag("home-menu").performClick()
+            }
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithTag("openBot").fetchSemanticsNodes().isNotEmpty()
+            }
         }
+        openMenu()
         // Three taps, because one success after one miss is not proof of a button. Each one is
         // logged as CONSOLE-TAP-n so a miss is a line in the log, not a guess.
         var anyOpened = false
         repeat(3) { i ->
-            compose.waitUntil(20_000) {
-                compose.onAllNodesWithTag("openBot").fetchSemanticsNodes().isNotEmpty()
-            }
+            openMenu()
             compose.onNodeWithTag("openBot").performClick()
             if (i == 0) {
                 Thread.sleep(800)
