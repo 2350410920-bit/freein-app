@@ -113,8 +113,10 @@ fun ConsoleScreen(
                             )
                             Button(
                                 onClick = { onSignedIn(code); vm.signIn(code) },
-                                modifier = Modifier.padding(start = 8.dp).testTag("consoleEnter"),
-                            ) { Text("Enter") }
+                                // Fixed, not squeezed: a button that sizes itself to the row wraps
+                                // "Enter" one letter per line on a narrow phone.
+                                modifier = Modifier.padding(start = 8.dp).size(width = 88.dp, height = 48.dp).testTag("consoleEnter"),
+                            ) { Text("Enter", maxLines = 1, softWrap = false) }
                         }
                         if (ui.notice.isNotBlank()) Text(ui.notice, fontSize = 12.sp, color = Freein.colors.ink2)
                     }
@@ -123,23 +125,26 @@ fun ConsoleScreen(
 
             item {
                 Section {
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        placeholder = { Text("what should the bot do?") },
-                        modifier = Modifier.fillMaxWidth().testTag("consoleComposer"),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = text,
+                            onValueChange = { text = it },
+                            placeholder = { Text("what should the bot do?") },
+                            modifier = Modifier.weight(1f).testTag("consoleComposer"),
+                        )
+                        Button(
+                            onClick = { vm.send(text, allow, engine); text = "" },
+                            enabled = !ui.busy && text.isNotBlank(),
+                            // 88x48 fits "Send" on one line at 360dp as well as 393dp. Left to
+                            // size itself against a weighted field it wrapped one letter per line.
+                            modifier = Modifier.padding(start = 8.dp).size(width = 88.dp, height = 48.dp).testTag("consoleSend"),
+                        ) { Text(if (ui.busy) "…" else "Send", maxLines = 1, softWrap = false) }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = allow, onCheckedChange = { allow = it }, modifier = Modifier.testTag("allowBox"))
                         Text("Allow commands", fontSize = 12.sp)
                         Checkbox(checked = engine, onCheckedChange = { engine = it }, modifier = Modifier.padding(start = 12.dp).testTag("engineBox"))
                         Text("opencode", fontSize = 12.sp)
-                        Box(Modifier.weight(1f))
-                        Button(
-                            onClick = { vm.send(text, allow, engine); text = "" },
-                            enabled = !ui.busy && text.isNotBlank(),
-                            modifier = Modifier.testTag("consoleSend"),
-                        ) { Text(if (ui.busy) "sending…" else "Send") }
                     }
                     if (ui.notice.isNotBlank() && ui.signedIn) Text(ui.notice, fontSize = 12.sp, color = Freein.colors.ink2)
                 }

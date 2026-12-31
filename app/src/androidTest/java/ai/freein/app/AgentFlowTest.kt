@@ -274,7 +274,7 @@ class AgentFlowTest {
                     path.startsWith("/api/say") -> MockResponse().setBody("""{"ok":true,"live":"lv-test"}""")
                     path.startsWith("/api/app/live") -> {
                         livePolls++
-                        val done = livePolls >= 5
+                        val done = livePolls >= 8
                         MockResponse().setBody(liveEvents(done))
                     }
                     else -> MockResponse().setResponseCode(404).setBody("{}")
@@ -303,10 +303,12 @@ class AgentFlowTest {
         compose.onNodeWithTag("consoleComposer").performTextInput("uname -s in one short line")
         compose.onNodeWithTag("consoleSend").performClick()
 
+        // The card shows the tool line and the final answer; the model's earlier narration is folded
+        // on purpose, so waiting for it would wait forever.
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithText("reading notes.txt", substring = true).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("cat notes.txt", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
-        Thread.sleep(1_200)
+        Thread.sleep(800)
         shot("16-console-running")
 
         compose.waitUntil(30_000) {
