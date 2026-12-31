@@ -39,7 +39,6 @@ fun ShellScreen(
                 userName = "Ash",
                 model = state.settings.model,
                 apiKeySet = state.settings.apiKey.isNotBlank(),
-                workspace = state.workspacePath,
                 dark = dark,
                 onModel = { m -> vm.updateSettings(state.settings.copy(model = m)) },
                 onApiKey = { k -> vm.updateSettings(state.settings.copy(apiKey = k)) },
