@@ -82,7 +82,7 @@ fun InviteScreen(baseUrl: String, onAccepted: (String) -> Unit) {
         Spacer(Modifier.height(D.gapL))
 
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (i in 0 until 6) {
                     val filled = i < code.length
                     Box(

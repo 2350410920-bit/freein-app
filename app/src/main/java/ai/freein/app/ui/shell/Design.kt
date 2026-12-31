@@ -59,5 +59,5 @@ object D {
     val mascot = 240.dp       // the ringed block, frame 3
     val mascotDisc = 91.dp    // the white disc inside it
     val inviteCellH = 68.dp   // frame 2's six boxes
-    val inviteCellW = 50.dp
+    val inviteCellW = 48.dp
 }
