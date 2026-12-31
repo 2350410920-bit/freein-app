@@ -6,14 +6,20 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.CookieManager
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -25,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -36,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -67,6 +75,8 @@ fun BotWebScreen(
     val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }
     var address by remember { mutableStateOf(url) }
+    // A page that never arrives shows our sentence and a retry, not the platform's error page.
+    var loadError by remember { mutableStateOf(false) }
 
     BackHandler {
         val w = webView
@@ -116,6 +126,28 @@ fun BotWebScreen(
         },
     ) { pad ->
         Box(modifier = Modifier.fillMaxSize().padding(pad)) {
+            if (loadError) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    // The page itself did not load, so nothing of the person's was sent: the same
+                    // voice as the site's failed demo, without claiming a message was saved.
+                    Text(
+                        "freein could not be reached. The page did not load; try again in a moment.",
+                        color = Freein.colors.ink2,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.testTag("botLoadError"),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    TextButton(
+                        onClick = { loadError = false; webView?.reload() },
+                        modifier = Modifier.testTag("botRetry"),
+                    ) { Text("Try again", color = Freein.colors.ink, fontSize = 14.sp) }
+                }
+            }
             AndroidView(
                 modifier = Modifier.fillMaxSize().testTag("botWeb"),
                 factory = { ctx ->
@@ -147,6 +179,25 @@ fun BotWebScreen(
 
                             override fun onPageFinished(view: WebView, url: String?) {
                                 if (url != null) address = url
+                                loadError = false
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView,
+                                request: WebResourceRequest,
+                                error: WebResourceError,
+                            ) {
+                                if (request.isForMainFrame) loadError = true
+                            }
+
+                            override fun onReceivedHttpError(
+                                view: WebView,
+                                request: WebResourceRequest,
+                                response: WebResourceResponse,
+                            ) {
+                                // A 4xx from the page is the page's own answer; a 5xx means nothing
+                                // of ours answered, so it gets the same sentence as a dead network.
+                                if (request.isForMainFrame && response.statusCode >= 500) loadError = true
                             }
 
                             // Same host stays in the shell; everything else belongs to the browser,

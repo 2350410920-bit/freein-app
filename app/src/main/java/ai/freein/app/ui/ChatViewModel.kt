@@ -36,6 +36,8 @@ data class UiMessage(
     val role: String,
     val text: String,
     val error: Boolean = false,
+    /** The person stopped this turn, so this bubble is not a finished answer. */
+    val stopped: Boolean = false,
 )
 
 data class ActivityItem(
@@ -60,6 +62,8 @@ data class ChatUiState(
     val running: Boolean = false,
     /** Running, and nothing has come back yet. The screen says so instead of looking stuck. */
     val waiting: Boolean = false,
+    /** The last turn ended in an error or a denial, so its last bubble is not a finished answer. */
+    val turnFailed: Boolean = false,
     val models: List<ModelInfo> = emptyList(),
     val modelsError: String? = null,
     val settings: AppSettings = AppSettings(),
@@ -121,7 +125,9 @@ class ChatViewModel(
         runJob = null
         job.cancel()
         _state.update { s ->
-            val kept = s.messages.filterNot { it.role == "assistant" && it.text.isBlank() }
+            val kept = s.messages.map {
+                if (it.role == "assistant" && it.text.isNotBlank()) it.copy(stopped = true) else it
+            }.filterNot { it.role == "assistant" && it.text.isBlank() }
             s.copy(
                 messages = kept + UiMessage(role = "error", text = "Stopped.", error = true),
                 running = false,
@@ -165,7 +171,7 @@ class ChatViewModel(
         }
         history.add(ChatMessage(role = "user", content = text))
         _state.update {
-            it.copy(messages = it.messages + UiMessage(role = "user", text = text), running = true)
+            it.copy(messages = it.messages + UiMessage(role = "user", text = text), running = true, turnFailed = false)
         }
         runJob = viewModelScope.launch { runAgent(current.settings) }
     }
@@ -217,6 +223,7 @@ class ChatViewModel(
                                     },
                                     messages = s.messages + UiMessage(role = "error", text = "Denied: ${call.function.name}. Stopped.", error = true),
                                     running = false,
+                                    turnFailed = true,
                                 )
                             }
                             return
@@ -243,6 +250,7 @@ class ChatViewModel(
                                     error = true,
                                 ),
                                 running = false,
+                                turnFailed = true,
                             )
                         }
                         return
@@ -271,6 +279,7 @@ class ChatViewModel(
                     ),
                     running = false,
                     waiting = false,
+                    turnFailed = true,
                 )
             }
         }

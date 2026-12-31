@@ -2,6 +2,7 @@ package ai.freein.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
@@ -65,6 +66,10 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+                    // Back returns to Home from the console and from the web shell; only Home
+                    // exits. The web shell has a handler of its own for going back inside the
+                    // page, and because it is composed after this one it wins while it is visible.
+                    BackHandler(enabled = surface != "home") { surface = "home" }
                     when (surface) {
                         "console" -> {
                             val console: ConsoleViewModel = viewModel(
