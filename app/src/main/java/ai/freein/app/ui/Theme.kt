@@ -53,6 +53,17 @@ val Mali = FontFamily(
     Font(R.font.mali_bold, FontWeight.Bold),
 )
 
+/**
+ * The wordmark's two halves, and nothing else uses them. The mark is "free" upright and "in" in an
+ * italic serif, so it needs two faces the app's own Mali cannot give: Poppins SemiBold (geometric,
+ * circular bowls, single-storey a) for the upright half, and Playfair Display SemiBold Italic
+ * (high contrast, slab-ish feet, a spurred n) for the italic half. Both are SIL Open Font License
+ * 1.1 and both files are subset to the five letters the mark uses, so the pair costs 5.8 KB.
+ * See NOTICE-wordmark.txt.
+ */
+val PoppinsWordmark = FontFamily(Font(R.font.wordmark_free, FontWeight.SemiBold))
+val PlayfairWordmark = FontFamily(Font(R.font.wordmark_in, FontWeight.SemiBold))
+
 private val LocalFreein = staticCompositionLocalOf { LightFreein }
 
 object Freein {

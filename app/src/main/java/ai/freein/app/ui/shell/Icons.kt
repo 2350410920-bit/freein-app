@@ -1,11 +1,12 @@
 package ai.freein.app.ui.shell
 
+import ai.freein.app.ui.PlayfairWordmark
+import ai.freein.app.ui.PoppinsWordmark
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -17,9 +18,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -112,21 +114,28 @@ fun ArrowUp(color: Color, size: Dp = 16.dp, stroke: Dp = 1.8.dp) {
 }
 
 /**
- * The wordmark. The frame sets "free" upright and "in" in an italic script; the app has no file for
- * that face, so the upright half is the app's own and the italic half is a serif italic. It reads as
- * the frame's two-tone mark; it is not the frame's exact typeface.
+ * The wordmark: "free" upright, "in" in an italic serif, as the frame sets it. Both halves are one
+ * text run with two spans, so they share a baseline instead of being centred against each other.
+ * The faces are bundled wordmark subsets (see Theme.kt and NOTICE-wordmark.txt); the italic half is
+ * a true italic file, so no synthetic slant is applied on top of it.
  */
 @Composable
 fun Wordmark(color: Color = D.ink) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("free", color = color, fontSize = D.tWordmark, fontWeight = FontWeight.SemiBold)
-        Text(
-            "in",
-            color = color,
-            fontSize = (D.tWordmark.value + 2).sp,
-            fontWeight = FontWeight.SemiBold,
-            fontStyle = FontStyle.Italic,
-            fontFamily = FontFamily.Serif,
-        )
-    }
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(fontFamily = PoppinsWordmark, fontWeight = FontWeight.SemiBold, fontSize = D.tWordmark)) {
+                append("free")
+            }
+            withStyle(
+                SpanStyle(
+                    fontFamily = PlayfairWordmark,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (D.tWordmark.value + 2).sp,
+                )
+            ) {
+                append("in")
+            }
+        },
+        color = color,
+    )
 }
