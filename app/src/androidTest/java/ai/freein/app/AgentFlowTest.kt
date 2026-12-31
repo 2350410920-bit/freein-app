@@ -363,7 +363,13 @@ class AgentFlowTest {
         compose.onNodeWithTag("send").performClick()
 
         // 1. the answer streams in
-        compose.waitUntil(30_000) { scrollToText("Reading the workspace") }
+        try {
+            compose.waitUntil(30_000) { scrollToText("Reading the workspace") }
+        } catch (e: Throwable) {
+            // A failed wait with no picture says nothing about why; this one does.
+            shot("4a-no-stream")
+            throw e
+        }
         shot("1-streaming")
 
         // 2. the agent read the file, and now asks before writing it
