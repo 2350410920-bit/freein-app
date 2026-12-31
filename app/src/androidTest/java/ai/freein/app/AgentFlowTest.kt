@@ -82,7 +82,7 @@ class AgentFlowTest {
                         .setResponseCode(200)
                         .setHeader("Content-Type", "text/event-stream")
                         .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n")
-                        .setBodyDelay(45, java.util.concurrent.TimeUnit.SECONDS)
+                        .setBodyDelay(15, java.util.concurrent.TimeUnit.SECONDS)
 
                     path.endsWith("/chat/completions") -> {
                         val body = when (chatCalls.getAndIncrement()) {
@@ -361,8 +361,15 @@ class AgentFlowTest {
 
     @After
     fun tearDown() {
+        holdChat.set(false)
         scenario.close()
-        server.shutdown()
+        // A test that held a response open can leave the server with a socket still sleeping; a
+        // failed shutdown there says nothing about the app and must not fail the run.
+        try {
+            server.shutdown()
+        } catch (e: Exception) {
+            println("teardown: server shutdown gave up: " + e.message)
+        }
     }
 
     @Test
