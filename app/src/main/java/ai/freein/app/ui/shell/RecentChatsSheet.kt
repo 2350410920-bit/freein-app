@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,7 +25,7 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Frame "3b - Recent chats": a sheet over Home with a grabber, the title "Recent" and one row per
- * past conversation. There is no scrim in the design; a tap anywhere outside closes it.
+ * past conversation. The frame dims the page behind it; a tap anywhere outside closes it.
  */
 @Composable
 fun RecentChatsSheet(
@@ -33,7 +34,7 @@ fun RecentChatsSheet(
     onDismiss: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().testTag("recent-scrim").clickable { onDismiss() })
+        Box(Modifier.fillMaxSize().background(D.scrim).testTag("recent-scrim").clickable { onDismiss() })
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -41,6 +42,7 @@ fun RecentChatsSheet(
                 .testTag("recent-sheet")
                 .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 .background(D.surface)
+                .heightIn(min = 150.dp)
                 .padding(bottom = D.gapL)
         ) {
             Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
@@ -59,6 +61,7 @@ fun RecentChatsSheet(
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp),
             )
+            Box(Modifier.fillMaxWidth().height(1.dp).background(D.divider))
             if (titles.isEmpty()) {
                 Text(
                     "No chats yet.",
