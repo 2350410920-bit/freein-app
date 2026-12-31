@@ -40,10 +40,10 @@ val LightFreein = FreeinColors(
 
 val DarkFreein = FreeinColors(
     bg = Color(0xFF0B0B0B),
-    bg2 = Color(0xFF161616),
-    ink = Color(0xFFF2F2F2),
-    ink2 = Color(0xFFA9A9A9),
-    line = Color(0xFF272727),
+    bg2 = Color(0xFF141414),
+    ink = Color(0xFFF5F5F2),
+    ink2 = Color(0xFFA1A19F),
+    line = Color(0xFF282828),
     line2 = Color(0xFF3B3B3B),
 )
 

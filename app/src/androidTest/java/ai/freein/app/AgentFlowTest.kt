@@ -41,6 +41,9 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(AndroidJUnit4::class)
 class AgentFlowTest {
 
+    private val STATE_JSON = """{"state":{"pending":null,"runs":[],"routines":{},"updated_at":"2026-12-31T06:00:00Z"}}"""
+
+
     @get:Rule
     val compose = createEmptyComposeRule()
 
@@ -57,7 +60,7 @@ class AgentFlowTest {
                 return when {
                     path.endsWith("/api/app/claim") -> {
                         val body = request.body.readUtf8()
-                        if (body.contains("GOOD-CODE")) {
+                        if (body.contains("GOODCD")) {
                             MockResponse().setResponseCode(200)
                                 .setHeader("Content-Type", "application/json")
                                 .setBody("{\"ok\":true}")
@@ -158,7 +161,7 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
         }
         shot("9-invite-wrong")
-        compose.onNodeWithTag("invite-code").performTextInput("WRONG-CODE")
+        compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
         compose.onNodeWithTag("invite-submit").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
@@ -167,7 +170,7 @@ class AgentFlowTest {
         shot("10-invite-rejected")
 
         compose.onNodeWithTag("invite-code").performTextClearance()
-        compose.onNodeWithTag("invite-code").performTextInput("GOOD-CODE")
+        compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
         compose.onNodeWithTag("invite-submit").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
@@ -197,24 +200,33 @@ class AgentFlowTest {
             .putExtra(MainActivity.EXTRA_BOT_URL, "https://freein-ai.pages.dev/bot")
         scenario = ActivityScenario.launch(intent)
 
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("openBot").fetchSemanticsNodes().isNotEmpty()
+        // The console button sits in the Home menu now, and the menu is only in the tree while it is
+        // open, so every tap has to open the menu first.
+        fun openMenu() {
+            if (compose.onAllNodesWithTag("openBot").fetchSemanticsNodes().isEmpty()) {
+                compose.onNodeWithTag("home-menu").performClick()
+            }
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithTag("openBot").fetchSemanticsNodes().isNotEmpty()
+            }
         }
+        openMenu()
         // Three taps, because one success after one miss is not proof of a button. Each one is
         // logged as CONSOLE-TAP-n so a miss is a line in the log, not a guess.
         var anyOpened = false
         repeat(3) { i ->
-            compose.waitUntil(20_000) {
-                compose.onAllNodesWithTag("openBot").fetchSemanticsNodes().isNotEmpty()
-            }
+            openMenu()
             compose.onNodeWithTag("openBot").performClick()
             if (i == 0) {
                 Thread.sleep(800)
                 shot("12-bot-tap")
             }
+            // Either console counts as opened: the native one is the default now and the page is
+            // the fallback, and this test is about whether the button works at all.
             val opened = runCatching {
                 compose.waitUntil(10_000) {
-                    compose.onAllNodesWithTag("botWeb").fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodesWithTag("consoleList").fetchSemanticsNodes().isNotEmpty() ||
+                        compose.onAllNodesWithTag("botWeb").fetchSemanticsNodes().isNotEmpty()
                 }
             }.isSuccess
             println("CONSOLE-TAP-${i + 1}=$opened")
@@ -222,7 +234,11 @@ class AgentFlowTest {
             anyOpened = true
             Thread.sleep(9_000)
             if (i == 0) shot("13-bot-loaded")
-            compose.onNodeWithTag("closeBot").performClick()
+            if (compose.onAllNodesWithTag("closeConsole").fetchSemanticsNodes().isNotEmpty()) {
+                compose.onNodeWithTag("closeConsole").performClick()
+            } else {
+                compose.onNodeWithTag("closeBot").performClick()
+            }
             Thread.sleep(1_500)
         }
         if (!anyOpened) {
@@ -233,7 +249,7 @@ class AgentFlowTest {
                 .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
                 .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
                 .putExtra(MainActivity.EXTRA_BOT_URL, "https://freein-ai.pages.dev/bot")
-                .putExtra(MainActivity.EXTRA_OPEN_BOT, true)
+                .putExtra(MainActivity.EXTRA_OPEN_WEB, true)
             scenario = ActivityScenario.launch(direct)
             compose.waitUntil(20_000) {
                 compose.onAllNodesWithTag("botWeb").fetchSemanticsNodes().isNotEmpty()
@@ -242,6 +258,86 @@ class AgentFlowTest {
             Thread.sleep(10_000)
             shot("15-bot-direct-loaded")
         }
+    }
+
+    /**
+     * The native console with a run in it. The worker's own endpoints are mocked here so a run can
+     * be started and watched without a code or a runner: what this proves is the screen, not the
+     * service. Two shots, one while the card is moving and one after the turn says it is done.
+     */
+    @Test
+    fun consoleRunShots() {
+        scenario.close()
+        var livePolls = 0
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(req: RecordedRequest): MockResponse {
+                val path = req.path ?: ""
+                return when {
+                    path.startsWith("/api/codes/enter") -> MockResponse().setResponseCode(200)
+                        .addHeader("set-cookie", "bcode=TEST.SIG; Path=/")
+                        .setBody("""{"ok":true}""")
+                    path.startsWith("/api/state") -> MockResponse().setBody(STATE_JSON)
+                    path.startsWith("/api/say") -> MockResponse().setBody("""{"ok":true,"live":"lv-test"}""")
+                    path.startsWith("/api/app/live") -> {
+                        livePolls++
+                        val done = livePolls >= 8
+                        MockResponse().setBody(liveEvents(done))
+                    }
+                    else -> MockResponse().setResponseCode(404).setBody("{}")
+                }
+            }
+        }
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("freein", Context.MODE_PRIVATE)
+            .edit().clear()
+            .putString("baseUrl", server.url("/v1").toString())
+            .putString("invite", "TEST-INVITE")
+            .commit()
+
+        val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+            .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
+            .putExtra(MainActivity.EXTRA_OPEN_BOT, true)
+        println("TEST-CONSOLE-BASEURL=" + server.url("/v1"))
+        scenario = ActivityScenario.launch(intent)
+
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("consoleList").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("consoleComposer").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("consoleComposer").performTextInput("uname -s in one short line")
+        compose.onNodeWithTag("consoleSend").performClick()
+
+        // Capture whatever the screen does, on a clock, before asserting anything: a red run that
+        // still leaves three pictures is worth more than a timeout with none.
+        Thread.sleep(1_500)
+        shot("16-console-running")
+        Thread.sleep(4_500)
+        shot("16b-console-mid")
+
+        val sawAnswer = runCatching {
+            compose.waitUntil(30_000) {
+                compose.onAllNodesWithText("bread added", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        }.isSuccess
+        Thread.sleep(800)
+        shot("17-console-done")
+        println("CONSOLE-RUN-SHOWN=$sawAnswer")
+        if (!sawAnswer) throw AssertionError("the live card never showed the turn's answer; see 16, 16b and 17")
+    }
+
+    private fun liveEvents(done: Boolean): String {
+        val events = mutableListOf(
+            """{"seq":1,"k":"status","s":"running"}""",
+            """{"seq":2,"k":"text","id":"p1","d":"reading notes.txt","r":"assistant"}""",
+            """{"seq":3,"k":"tool","id":"c1","name":"bash","s":"running","arg":"cat notes.txt"}""",
+            """{"seq":4,"k":"tool","id":"c1","name":"bash","s":"completed","arg":"cat notes.txt","out":"coffee"}""",
+            """{"seq":5,"k":"text","id":"p2","d":"done: bread added to the list","r":"assistant"}"""
+        )
+        if (done) events.add("""{"seq":6,"k":"done","status":"ok"}""")
+        return """{"ok":true,"found":true,"seq":${if (done) 6 else 5},"events":[${events.joinToString(",")}]}"""
     }
 
     @After
@@ -300,6 +396,46 @@ class AgentFlowTest {
         compose.onNodeWithTag("chat").performScrollToNode(hasText(text, substring = true))
         compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
     }.getOrDefault(false)
+
+
+    /**
+     * The four screens the design draws, for looking at next to the frames: the recent chats
+     * sheet, the home menu, Settings, and a chat. Home itself is `0-home`, shot at launch.
+     */
+    @Test
+    fun shellScreens() {
+        compose.onNodeWithTag("home-avatar").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        shot("18-recent")
+        compose.onNodeWithTag("recent-scrim").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("home-menu").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("menu-settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        shot("19-menu")
+        compose.onNodeWithTag("menu-settings").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        shot("20-settings")
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("input").performTextInput("what can you do")
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("chat").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        shot("21-chat")
+    }
 
     private fun shot(name: String) {
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()

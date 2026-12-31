@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -24,7 +25,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import ai.freein.app.ui.shell.D
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Computer
@@ -78,6 +85,7 @@ fun ChatScreen(
     dark: Boolean = true,
     onToggleTheme: () -> Unit = {},
     onOpenBot: () -> Unit = {},
+    onBack: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
     var input by remember { mutableStateOf("") }
@@ -90,74 +98,36 @@ fun ChatScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Freein.colors.bg)) {
-        DotGrid(modifier = Modifier.fillMaxSize())
         Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Freein.colors.bg,
-                    titleContentColor = Freein.colors.ink,
-                ),
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "freein",
-                            fontFamily = Mali,
-                            fontWeight = FontWeight.Bold,
-                            fontStyle = FontStyle.Italic,
-                            fontSize = 20.sp,
-                        )
-                        Text(
-                            "bot",
-                            fontSize = 11.sp,
-                            color = Freein.colors.ink2,
-                            modifier = Modifier
-                                .padding(start = 8.dp)
-                                .border(1.dp, Freein.colors.line2, RoundedCornerShape(50))
-                                .padding(horizontal = 9.dp, vertical = 3.dp),
-                        )
-                    }
-                },
-                actions = {
-                    // The console, on the phone: the same page the worker serves, in a shell.
-                    IconButton(
-                        onClick = onOpenBot,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .border(1.dp, Freein.colors.line2, CircleShape)
-                            .testTag("openBot"),
-                    ) {
-                        Icon(
-                            Icons.Filled.Computer,
-                            contentDescription = "The bot's console",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = onToggleTheme,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .border(1.dp, Freein.colors.line2, CircleShape),
-                    ) {
-                        Icon(
-                            Icons.Filled.Contrast,
-                            contentDescription = if (dark) "Switch to light" else "Switch to dark",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = { showSettings = true },
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .size(36.dp)
-                            .border(1.dp, Freein.colors.line2, CircleShape)
-                            .testTag("settings"),
-                    ) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings", modifier = Modifier.size(18.dp))
-                    }
-                },
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable { onBack() }
+                        .testTag("chatBack"),
+                    contentAlignment = Alignment.Center,
+                ) { Text("\u2039", color = D.ink, fontSize = 22.sp) }
+                Spacer(Modifier.weight(1f))
+                Mascot(modifier = Modifier.size(30.dp), color = D.ink, eyeColor = D.bg)
+                Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable { vm.newChat() }
+                        .testTag("newChat"),
+                    contentAlignment = Alignment.Center,
+                ) { Text("+", color = D.ink, fontSize = 20.sp) }
+            }
         },
         bottomBar = {
             Column(
@@ -167,36 +137,47 @@ fun ChatScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(D.composerH)
+                    .clip(RoundedCornerShape(D.rField))
+                    .background(D.surface)
+                    .padding(start = 16.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
+                Box(modifier = Modifier.weight(1f)) {
+                    if (input.isEmpty()) {
+                        Text("Ask anything...", color = D.placeholder, fontSize = D.tBody)
+                    }
+                    BasicTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        textStyle = TextStyle(color = D.ink, fontSize = D.tBody),
+                        cursorBrush = SolidColor(D.ink),
+                        modifier = Modifier.fillMaxWidth().testTag("input"),
+                    )
+                }
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .testTag("input"),
-                    placeholder = { Text("Ask In anything…") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(24.dp),
-                )
-                Button(
-                    onClick = {
-                        val text = input
-                        if (text.isNotBlank()) {
-                            input = ""
-                            vm.send(text)
+                        .size(D.sendSize)
+                        .clip(CircleShape)
+                        .background(D.ink)
+                        .clickable {
+                            val text = input
+                            if (text.isNotBlank()) {
+                                input = ""
+                                vm.send(text)
+                            }
                         }
-                    },
-                    enabled = true,
-                    shape = CircleShape,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                    modifier = Modifier
-                        .padding(start = 6.dp)
-                        .size(44.dp)
                         .testTag("send"),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(if (state.running) "…" else "↑", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (state.running) "\u2026" else "\u2191",
+                        color = D.bg,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
             if (state.messages.isEmpty()) {
