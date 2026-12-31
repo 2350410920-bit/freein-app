@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -525,9 +526,14 @@ class AgentFlowTest {
 
         // A second code, the way a different person would enter one.
         compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         compose.waitForIdle()
         Thread.sleep(600)
+        // The frame that says whether the six characters landed: Continue only enables when they
+        // did, and a click on a disabled button is a silent no-op that reads as a hang.
+        shot("23-typed")
+        compose.waitUntil(10_000) {
+            runCatching { compose.onNodeWithTag("invite-submit").assertIsEnabled() }.isSuccess
+        }
         compose.onNodeWithTag("invite-submit").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
