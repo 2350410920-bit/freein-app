@@ -391,6 +391,46 @@ class AgentFlowTest {
         compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
     }.getOrDefault(false)
 
+
+    /**
+     * The four screens the design draws, for looking at next to the frames: the recent chats
+     * sheet, the home menu, Settings, and a chat. Home itself is `0-home`, shot at launch.
+     */
+    @Test
+    fun shellScreens() {
+        compose.onNodeWithTag("home-avatar").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        shot("18-recent")
+        compose.onNodeWithTag("recent-scrim").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("home-menu").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("menu-settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        shot("19-menu")
+        compose.onNodeWithTag("menu-settings").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        shot("20-settings")
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("input").performTextInput("what can you do")
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("chat").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        shot("21-chat")
+    }
+
     private fun shot(name: String) {
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "shots")

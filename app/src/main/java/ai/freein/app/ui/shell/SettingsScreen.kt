@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -65,7 +66,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().height(D.avatar)) {
             Box(
-                Modifier.size(D.avatar).clip(CircleShape).clickable { onBack() },
+                Modifier.size(D.avatar).clip(CircleShape).testTag("settings-back").clickable { onBack() },
                 contentAlignment = Alignment.Center,
             ) { Text("‹", color = D.ink, fontSize = 20.sp) }
             Text(

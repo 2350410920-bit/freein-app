@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,11 +33,12 @@ fun RecentChatsSheet(
     onDismiss: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().clickable { onDismiss() })
+        Box(Modifier.fillMaxSize().testTag("recent-scrim").clickable { onDismiss() })
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .testTag("recent-sheet")
                 .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 .background(D.surface)
                 .padding(bottom = D.gapL)
