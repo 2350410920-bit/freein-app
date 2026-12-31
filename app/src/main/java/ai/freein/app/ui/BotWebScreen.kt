@@ -12,6 +12,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import ai.freein.app.BuildConfig
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -164,8 +165,9 @@ fun BotWebScreen(
                             allowFileAccess = false
                             allowContentAccess = false
                             cacheMode = WebSettings.LOAD_DEFAULT
-                            // Honest about what is asking: the page can tell the shell from a browser.
-                            userAgentString = userAgentString + " freein-app/0.1"
+                            // Honest about what is asking: the page can tell the shell from a browser,
+                            // and the version it reports is the one this build actually is.
+                            userAgentString = userAgentString + " freein-app/" + BuildConfig.VERSION_NAME
                         }
                         CookieManager.getInstance().setAcceptCookie(true)
                         // The invite cookie is first party on the console's own host. Anything a
