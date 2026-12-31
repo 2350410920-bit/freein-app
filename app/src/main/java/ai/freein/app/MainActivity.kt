@@ -9,12 +9,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import ai.freein.app.ui.BotWebScreen
+import ai.freein.app.net.ConsoleClient
 import ai.freein.app.ui.ChatScreen
+import ai.freein.app.ui.ConsoleScreen
+import ai.freein.app.ui.ConsoleViewModel
 import ai.freein.app.ui.ChatViewModel
 import ai.freein.app.ui.FreeinTheme
 import ai.freein.app.ui.InviteGate
 import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.remember
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 
 class MainActivity : ComponentActivity() {
 
@@ -47,22 +53,50 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 } else {
-                    var showBot by rememberSaveable {
-                        mutableStateOf(intent.getBooleanExtra(EXTRA_OPEN_BOT, false))
-                    }
-                    if (showBot) {
-                        // The console is the page, not a copy of it. The extra exists so a test
-                        // can point the shell at a local server instead of the live site.
-                        BotWebScreen(
-                            url = intent.getStringExtra(EXTRA_BOT_URL) ?: ai.freein.app.ui.DEFAULT_BOT_URL,
-                            onClose = { showBot = false },
+                    // chat | console | web. The console is native now; the page stays one tap
+                    // away as the fallback until the native one has earned its place.
+                    var surface by rememberSaveable {
+                        mutableStateOf(
+                            when {
+                                intent.getBooleanExtra(EXTRA_OPEN_WEB, false) -> "web"
+                                intent.getBooleanExtra(EXTRA_OPEN_BOT, false) -> "console"
+                                else -> "chat"
+                            }
                         )
-                    } else {
-                        ChatScreen(
+                    }
+                    when (surface) {
+                        "console" -> {
+                            val console: ConsoleViewModel = viewModel(
+                                factory = viewModelFactory {
+                                    initializer {
+                                        ConsoleViewModel(
+                                            client = ConsoleClient(ConsoleClient.originOf(settings.baseUrl)),
+                                            apiKey = settings.apiKey,
+                                        )
+                                    }
+                                },
+                            )
+                            ConsoleScreen(
+                                vm = console,
+                                autoCode = settings.invite,
+                                onOpenWeb = { surface = "web" },
+                                onClose = { surface = "chat" },
+                                onSignedIn = { code ->
+                                    val next = settings.copy(invite = code)
+                                    store.save(next)
+                                    settings = next
+                                },
+                            )
+                        }
+                        "web" -> BotWebScreen(
+                            url = intent.getStringExtra(EXTRA_BOT_URL) ?: ai.freein.app.ui.DEFAULT_BOT_URL,
+                            onClose = { surface = "chat" },
+                        )
+                        else -> ChatScreen(
                             vm,
                             dark = dark,
                             onToggleTheme = { dark = !dark },
-                            onOpenBot = { showBot = true },
+                            onOpenBot = { surface = "console" },
                         )
                     }
                 }
@@ -77,5 +111,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_BOT_URL = "freein.botUrl"
         // Test only: open the shell straight away, for a capture that does not depend on a tap.
         const val EXTRA_OPEN_BOT = "freein.openBot"
+        // Test only: open the web shell instead of the native console.
+        const val EXTRA_OPEN_WEB = "freein.openWeb"
     }
 }

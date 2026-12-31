@@ -212,9 +212,12 @@ class AgentFlowTest {
                 Thread.sleep(800)
                 shot("12-bot-tap")
             }
+            // Either console counts as opened: the native one is the default now and the page is
+            // the fallback, and this test is about whether the button works at all.
             val opened = runCatching {
                 compose.waitUntil(10_000) {
-                    compose.onAllNodesWithTag("botWeb").fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodesWithTag("consoleList").fetchSemanticsNodes().isNotEmpty() ||
+                        compose.onAllNodesWithTag("botWeb").fetchSemanticsNodes().isNotEmpty()
                 }
             }.isSuccess
             println("CONSOLE-TAP-${i + 1}=$opened")
@@ -222,7 +225,11 @@ class AgentFlowTest {
             anyOpened = true
             Thread.sleep(9_000)
             if (i == 0) shot("13-bot-loaded")
-            compose.onNodeWithTag("closeBot").performClick()
+            if (compose.onAllNodesWithTag("closeConsole").fetchSemanticsNodes().isNotEmpty()) {
+                compose.onNodeWithTag("closeConsole").performClick()
+            } else {
+                compose.onNodeWithTag("closeBot").performClick()
+            }
             Thread.sleep(1_500)
         }
         if (!anyOpened) {
@@ -233,7 +240,7 @@ class AgentFlowTest {
                 .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
                 .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
                 .putExtra(MainActivity.EXTRA_BOT_URL, "https://freein-ai.pages.dev/bot")
-                .putExtra(MainActivity.EXTRA_OPEN_BOT, true)
+                .putExtra(MainActivity.EXTRA_OPEN_WEB, true)
             scenario = ActivityScenario.launch(direct)
             compose.waitUntil(20_000) {
                 compose.onAllNodesWithTag("botWeb").fetchSemanticsNodes().isNotEmpty()
