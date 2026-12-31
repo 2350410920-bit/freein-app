@@ -179,5 +179,7 @@ private fun openOutside(context: Context, url: String) {
     }
 }
 
-const val DEFAULT_BOT_URL = "https://freein-ai.pages.dev/bot"
+// The web fallback is the invite console, not the operator's page: /bot is the console Ash uses
+// to run the bot, and a visitor who taps the fallback belongs on /app.
+const val DEFAULT_BOT_URL = "https://freein-ai.pages.dev/app"
 private const val BOT_HOST = "freein-ai.pages.dev"
