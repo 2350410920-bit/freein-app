@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -531,10 +532,9 @@ class AgentFlowTest {
         // The frame that says whether the six characters landed: Continue only enables when they
         // did, and a click on a disabled button is a silent no-op that reads as a hang.
         shot("23-typed")
-        compose.waitUntil(10_000) {
-            runCatching { compose.onNodeWithTag("invite-submit").assertIsEnabled() }.isSuccess
-        }
-        compose.onNodeWithTag("invite-submit").performClick()
+        // The keyboard covers Continue on this screen, so the field's Done action is the path a
+        // person takes to submit the code. Tapping a button under the IME lands on the keyboard.
+        compose.onNodeWithTag("invite-code").performImeAction()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }

@@ -5,6 +5,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -71,6 +75,7 @@ fun InviteScreen(baseUrl: String, onAccepted: (String) -> Unit) {
         Modifier
             .fillMaxSize()
             .background(D.bg)
+            .imePadding()
             .padding(horizontal = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -104,6 +109,10 @@ fun InviteScreen(baseUrl: String, onAccepted: (String) -> Unit) {
                 }
             }
             // The real field sits invisibly on top of the boxes: one field, six cells.
+            //
+            // The keyboard covers Continue on a 780dp-tall screen - the button sits below the cells
+            // and the IME takes the bottom half - so the field carries a Done action that submits
+            // the code itself, and the column takes the IME inset so the button stays reachable.
             BasicTextField(
                 value = code,
                 onValueChange = { raw ->
@@ -112,6 +121,8 @@ fun InviteScreen(baseUrl: String, onAccepted: (String) -> Unit) {
                 },
                 textStyle = TextStyle(color = androidx.compose.ui.graphics.Color.Transparent, fontSize = 1.sp),
                 cursorBrush = SolidColor(androidx.compose.ui.graphics.Color.Transparent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (code.length == 6 && !busy) submit() }),
                 modifier = Modifier.fillMaxWidth().height(D.inviteCellH).testTag("invite-code"),
             )
         }
