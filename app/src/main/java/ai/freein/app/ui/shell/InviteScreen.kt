@@ -79,7 +79,7 @@ fun InviteScreen(baseUrl: String, onAccepted: (String) -> Unit) {
         Spacer(Modifier.height(D.gapL))
         Text("Enter your invite", color = D.ink, fontSize = D.tH2, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(D.gapXs))
-        Text("Six characters, from whoever invited you.", color = D.ink3, fontSize = D.tLabel)
+        Text("Six characters, from whoever invited you. The code opens the bot; chat runs on a key this device gets for itself.", color = D.ink3, fontSize = D.tLabel)
         Spacer(Modifier.height(D.gapL))
 
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

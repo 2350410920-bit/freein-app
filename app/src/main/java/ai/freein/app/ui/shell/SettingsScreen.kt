@@ -168,7 +168,7 @@ fun SettingsScreen(
             title = { Text("API key", color = D.ink, fontSize = D.tBody, fontWeight = FontWeight.Medium) },
             text = {
                 Column {
-                    Text("Paste a key, or leave it empty to use the invite.", color = D.ink2, fontSize = D.tLabel)
+                    Text("Paste a key, or leave it empty and this device gets its own.", color = D.ink2, fontSize = D.tLabel)
                     Spacer(Modifier.height(D.gapS))
                     Box(
                         Modifier
