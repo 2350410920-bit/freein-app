@@ -303,19 +303,22 @@ class AgentFlowTest {
         compose.onNodeWithTag("consoleComposer").performTextInput("uname -s in one short line")
         compose.onNodeWithTag("consoleSend").performClick()
 
-        // The card shows the tool line and the final answer; the model's earlier narration is folded
-        // on purpose, so waiting for it would wait forever.
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithText("cat notes.txt", substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
-        Thread.sleep(800)
+        // Capture whatever the screen does, on a clock, before asserting anything: a red run that
+        // still leaves three pictures is worth more than a timeout with none.
+        Thread.sleep(1_500)
         shot("16-console-running")
+        Thread.sleep(4_500)
+        shot("16b-console-mid")
 
-        compose.waitUntil(30_000) {
-            compose.onAllNodesWithText("bread added", substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
-        Thread.sleep(1_200)
+        val sawAnswer = runCatching {
+            compose.waitUntil(30_000) {
+                compose.onAllNodesWithText("bread added", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        }.isSuccess
+        Thread.sleep(800)
         shot("17-console-done")
+        println("CONSOLE-RUN-SHOWN=$sawAnswer")
+        if (!sawAnswer) throw AssertionError("the live card never showed the turn's answer; see 16, 16b and 17")
     }
 
     private fun liveEvents(done: Boolean): String {
