@@ -93,7 +93,9 @@ class FreeinClient {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
+        // Ninety seconds of silence ends the turn. Without it a stalled upstream is
+        // indistinguishable from a slow answer and the screen waits forever.
+        .readTimeout(90, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -50,6 +51,8 @@ class AgentFlowTest {
     private lateinit var server: MockWebServer
     private lateinit var scenario: ActivityScenario<MainActivity>
     private val chatCalls = AtomicInteger(0)
+    // Holds the chat stream open so the ten-second waiting line can be seen on a real frame.
+    private val holdChat = java.util.concurrent.atomic.AtomicBoolean(false)
 
     @Before
     fun setUp() {
@@ -75,6 +78,12 @@ class AgentFlowTest {
                         .setResponseCode(200)
                         .setHeader("Content-Type", "application/json")
                         .setBody(MODELS)
+
+                    path.endsWith("/chat/completions") && holdChat.get() -> MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "text/event-stream")
+                        .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n")
+                        .setBodyDelay(15, java.util.concurrent.TimeUnit.SECONDS)
 
                     path.endsWith("/chat/completions") -> {
                         val body = when (chatCalls.getAndIncrement()) {
@@ -162,7 +171,9 @@ class AgentFlowTest {
         }
         shot("9-invite-wrong")
         compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
-        compose.onNodeWithTag("invite-submit").performClick()
+        // Same reason as the good code below: the keyboard covers Continue, so the tap would land
+        // on the keyboard and the code would never be sent.
+        compose.onNodeWithTag("invite-code").performImeAction()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
         }
@@ -173,10 +184,7 @@ class AgentFlowTest {
         compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
         // The keyboard covers Continue at this height, so a tap lands on the keyboard instead of the
         // button and the code is never sent. Close the keyboard first.
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-        compose.waitForIdle()
-        Thread.sleep(600)
-        compose.onNodeWithTag("invite-submit").performClick()
+        compose.onNodeWithTag("invite-code").performImeAction()
         Thread.sleep(2_500)
         shot("11a-after-good-code")
         compose.waitUntil(20_000) {
@@ -353,8 +361,17 @@ class AgentFlowTest {
 
     @After
     fun tearDown() {
-        scenario.close()
-        server.shutdown()
+        holdChat.set(false)
+        // A test that never reached its launch has no scenario, and closing one that does not
+        // exist must not turn into a second failure on top of the first.
+        if (::scenario.isInitialized) scenario.close()
+        // A test that held a response open can leave the server with a socket still sleeping; a
+        // failed shutdown there says nothing about the app and must not fail the run.
+        try {
+            server.shutdown()
+        } catch (e: Exception) {
+            println("teardown: server shutdown gave up: " + e.message)
+        }
     }
 
     @Test
@@ -483,6 +500,36 @@ class AgentFlowTest {
         compose.waitForIdle()
         Thread.sleep(2_000)
         shot("21-chat")
+    }
+
+    /**
+     * A slow start reads as waiting, not as a hang: ten seconds with nothing back, the line says
+     * so, and the control that started the turn is the one that stops it. Both frames are taken
+     * from a real run with the stream held open.
+     */
+    @Test
+    fun theWaitingLineAndTheStopControl() {
+        holdChat.set(true)
+        compose.onNodeWithTag("input").performTextInput("hold this open")
+        // The keyboard is up after typing and it covers the composer's send control, so a tap
+        // would land on the keyboard and nothing would be sent.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
+        Thread.sleep(800)
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag("stop").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntil(25_000) {
+            compose.onAllNodesWithTag("waiting-line").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("25-waiting")
+        compose.onNodeWithTag("stop").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Stopped.", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("26-stopped")
+        holdChat.set(false)
     }
 
     private fun shot(name: String) {

@@ -17,6 +17,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
+import java.net.SocketTimeoutException
 import java.util.UUID
 
 data class UiMessage(
@@ -54,6 +58,8 @@ data class ChatUiState(
     val messages: List<UiMessage> = emptyList(),
     val activity: List<ActivityItem> = emptyList(),
     val running: Boolean = false,
+    /** Running, and nothing has come back yet. The screen says so instead of looking stuck. */
+    val waiting: Boolean = false,
     val models: List<ModelInfo> = emptyList(),
     val modelsError: String? = null,
     val settings: AppSettings = AppSettings(),
@@ -78,6 +84,7 @@ class ChatViewModel(
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
     private var approvalDeferred: CompletableDeferred<Boolean>? = null
+    private var runJob: Job? = null
 
     init {
         workspace.seed()
@@ -94,9 +101,33 @@ class ChatViewModel(
 
     /** A new chat: the transcript and the model's memory of it both start empty. Files stay. */
     fun newChat() {
+        // A turn still in flight belongs to the chat it started in. Left alive it would write its
+        // answer into the new, empty chat when it came back.
+        runJob?.cancel()
+        runJob = null
         history.clear()
         _state.update {
-            it.copy(messages = emptyList(), activity = emptyList(), approval = null, running = false)
+            it.copy(messages = emptyList(), activity = emptyList(), approval = null, running = false, waiting = false)
+        }
+    }
+
+    /**
+     * Stop the turn in flight. Whatever already arrived stays on the screen; nothing is promised
+     * about a message being kept anywhere, because on this path the request is the only copy.
+     */
+    fun stop() {
+        val job = runJob
+        if (job == null || !_state.value.running) return
+        runJob = null
+        job.cancel()
+        _state.update { s ->
+            val kept = s.messages.filterNot { it.role == "assistant" && it.text.isBlank() }
+            s.copy(
+                messages = kept + UiMessage(role = "error", text = "Stopped.", error = true),
+                running = false,
+                waiting = false,
+                approval = null,
+            )
         }
     }
 
@@ -136,7 +167,7 @@ class ChatViewModel(
         _state.update {
             it.copy(messages = it.messages + UiMessage(role = "user", text = text), running = true)
         }
-        viewModelScope.launch { runAgent(current.settings) }
+        runJob = viewModelScope.launch { runAgent(current.settings) }
     }
 
     private suspend fun runAgent(settings: AppSettings) {
@@ -149,19 +180,7 @@ class ChatViewModel(
                 val buffer = StringBuilder()
                 val calls = mutableListOf<ToolCall>()
 
-                client.stream(settings, history.toList(), Tools.defs).collect { event ->
-                    when (event) {
-                        is StreamEvent.Text -> {
-                            buffer.append(event.delta)
-                            val snapshot = buffer.toString()
-                            _state.update { s ->
-                                s.copy(messages = s.messages.map { if (it.id == assistantId) it.copy(text = snapshot) else it })
-                            }
-                        }
-                        is StreamEvent.ToolCalls -> calls.addAll(event.calls)
-                        StreamEvent.Done -> Unit
-                    }
-                }
+                streamTurn(settings, assistantId, buffer, calls)
 
                 val answer = buffer.toString()
                 if (answer.isBlank() && calls.isNotEmpty()) {
@@ -239,12 +258,62 @@ class ChatViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update {
-                it.copy(
-                    messages = it.messages + UiMessage(role = "error", text = e.message ?: e.toString(), error = true),
+            // Ninety seconds of silence and a dead upstream arrive here as the same thing: the
+            // turn produced no answer. Say that in words a person can act on, not the exception.
+            val silent = e is SocketTimeoutException || e.cause is SocketTimeoutException
+            _state.update { s ->
+                val messages = if (silent) s.messages.filterNot { it.role == "assistant" && it.text.isBlank() } else s.messages
+                s.copy(
+                    messages = messages + UiMessage(
+                        role = "error",
+                        text = if (silent) NO_ANSWER else (e.message ?: e.toString()),
+                        error = true,
+                    ),
                     running = false,
+                    waiting = false,
                 )
             }
+        }
+    }
+
+    /**
+     * One streamed turn. The waiting line appears if nothing has come back after ten seconds, and
+     * goes away the moment the first token lands, so a slow start reads as waiting rather than as
+     * a broken screen.
+     */
+    private suspend fun streamTurn(
+        settings: AppSettings,
+        assistantId: String,
+        buffer: StringBuilder,
+        calls: MutableList<ToolCall>,
+    ) = coroutineScope {
+        var heard = false
+        val waitingTimer = launch {
+            delay(WAITING_MS)
+            if (!heard) _state.update { it.copy(waiting = true) }
+        }
+        try {
+            client.stream(settings, history.toList(), Tools.defs).collect { event ->
+                when (event) {
+                    is StreamEvent.Text -> {
+                        if (!heard) {
+                            heard = true
+                            waitingTimer.cancel()
+                            _state.update { it.copy(waiting = false) }
+                        }
+                        buffer.append(event.delta)
+                        val snapshot = buffer.toString()
+                        _state.update { s ->
+                            s.copy(messages = s.messages.map { if (it.id == assistantId) it.copy(text = snapshot) else it })
+                        }
+                    }
+                    is StreamEvent.ToolCalls -> calls.addAll(event.calls)
+                    StreamEvent.Done -> Unit
+                }
+            }
+        } finally {
+            waitingTimer.cancel()
+            _state.update { it.copy(waiting = false) }
         }
     }
 
@@ -293,6 +362,12 @@ class ChatViewModel(
 
     companion object {
         const val MAX_STEPS = 8
+
+        /** Ten seconds of silence before the screen says it is waiting. */
+        const val WAITING_MS = 10_000L
+
+        /** What a turn that produced nothing says, in both the stall and the timeout case. */
+        const val NO_ANSWER = "No answer from freein yet."
 
         fun factory(app: Application, baseUrl: String?, apiKey: String?): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
