@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -65,7 +67,7 @@ class ConsoleViewModel(
     fun signIn(code: String) {
         _ui.value = _ui.value.copy(notice = "checking the code…")
         viewModelScope.launch {
-            client.enter(code)
+            withContext(Dispatchers.IO) { client.enter(code) }
                 .onSuccess {
                     _ui.value = _ui.value.copy(signedIn = true, notice = "")
                     refresh()
@@ -88,7 +90,7 @@ class ConsoleViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            client.state()
+            withContext(Dispatchers.IO) { client.state() }
                 .onSuccess { state ->
                     val runs = parseRuns(ConsoleClient.runsOf(state))
                     _ui.value = _ui.value.copy(runs = runs, bots = botsOf(runs), notice = "")
@@ -110,7 +112,7 @@ class ConsoleViewModel(
         if (text.isBlank() || _ui.value.busy) return
         _ui.value = _ui.value.copy(busy = true, notice = "")
         viewModelScope.launch {
-            client.say(text.trim(), allow, apiKey, if (engine) "opencode" else "")
+            withContext(Dispatchers.IO) { client.say(text.trim(), allow, apiKey, if (engine) "opencode" else "") }
                 .onSuccess { res ->
                     _ui.value = _ui.value.copy(busy = false)
                     val liveId = res["live"]?.jsonPrimitive?.content
@@ -135,7 +137,7 @@ class ConsoleViewModel(
         pollJob?.cancel()
         pollJob = viewModelScope.launch {
             while (isActive && !card.done) {
-                val got = client.live(card.id, card.since)
+                val got = withContext(Dispatchers.IO) { client.live(card.id, card.since) }
                 got.onSuccess { j ->
                     val events = j["events"]?.jsonArray ?: JsonArray(emptyList())
                     if (card.apply(events.map { it.jsonObject }, System.currentTimeMillis()) > 0) bump()
