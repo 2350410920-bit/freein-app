@@ -1,5 +1,6 @@
 package ai.freein.app.ui.shell
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -25,6 +26,9 @@ fun ShellScreen(
     onSignOut: () -> Unit,
 ) {
     var surface by rememberSaveable { mutableStateOf("home") }
+    // Chat and Settings are surfaces of this screen, not activities, so without this a system back
+    // press closed the app from the middle of a conversation.
+    BackHandler(enabled = surface != "home") { surface = "home" }
     val state by vm.state.collectAsState()
     Crossfade(targetState = surface, label = "shell") { s ->
         when (s) {
