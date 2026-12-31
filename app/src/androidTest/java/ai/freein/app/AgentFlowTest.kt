@@ -200,20 +200,34 @@ class AgentFlowTest {
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("openBot").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("openBot").performClick()
-        Thread.sleep(800)
-        shot("12-bot-tap")
-        val openedByTap = runCatching {
-            compose.waitUntil(8_000) {
-                compose.onAllNodesWithTag("botWeb").fetchSemanticsNodes().isNotEmpty()
+        // Three taps, because one success after one miss is not proof of a button. Each one is
+        // logged as CONSOLE-TAP-n so a miss is a line in the log, not a guess.
+        var anyOpened = false
+        repeat(3) { i ->
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithTag("openBot").fetchSemanticsNodes().isNotEmpty()
             }
-        }.isSuccess
-        println("CONSOLE-OPENED-BY-TAP=$openedByTap")
-        Thread.sleep(9_000)
-        shot("13-bot-loaded")
-        if (!openedByTap) {
-            // The tap did not open it, so open it directly: the screen still has to be looked at,
-            // and the line above is the evidence that the button itself needs attention.
+            compose.onNodeWithTag("openBot").performClick()
+            if (i == 0) {
+                Thread.sleep(800)
+                shot("12-bot-tap")
+            }
+            val opened = runCatching {
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithTag("botWeb").fetchSemanticsNodes().isNotEmpty()
+                }
+            }.isSuccess
+            println("CONSOLE-TAP-${i + 1}=$opened")
+            if (!opened) return@repeat
+            anyOpened = true
+            Thread.sleep(9_000)
+            if (i == 0) shot("13-bot-loaded")
+            compose.onNodeWithTag("closeBot").performClick()
+            Thread.sleep(1_500)
+        }
+        if (!anyOpened) {
+            // Not one of the three taps opened it, so open it directly: the screen still has to be
+            // looked at, and the three lines above are the evidence that the button is the problem.
             scenario.close()
             val direct = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())

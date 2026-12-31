@@ -13,6 +13,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * The bot console, on the phone, as the console.
@@ -71,42 +76,43 @@ fun BotWebScreen(
     Scaffold(
         containerColor = Freein.colors.bg,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Freein.colors.bg,
-                    titleContentColor = Freein.colors.ink,
-                ),
-                title = {
-                    Text(
-                        address.removePrefix("https://").removePrefix("http://"),
-                        fontSize = 13.sp,
-                        color = Freein.colors.ink2,
-                        maxLines = 1,
-                    )
-                },
-                actions = {
-                    IconButton(
-                        onClick = { webView?.reload() },
-                        modifier = Modifier.size(36.dp).border(1.dp, Freein.colors.line2, CircleShape),
-                    ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Reload", modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(
-                        onClick = { openOutside(context, address) },
-                        modifier = Modifier.padding(start = 8.dp).size(36.dp)
-                            .border(1.dp, Freein.colors.line2, CircleShape),
-                    ) {
-                        Icon(Icons.Filled.OpenInBrowser, contentDescription = "Open in the browser", modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.padding(start = 8.dp).size(36.dp)
-                            .border(1.dp, Freein.colors.line2, CircleShape).testTag("closeBot"),
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Back to the chat", modifier = Modifier.size(18.dp))
-                    }
-                },
-            )
+            // A row, not a TopAppBar title slot: the address has to give way to the three actions
+            // rather than pushing them off the screen. At 393dp the title slot let the address run
+            // long and the close button ended up half outside the display.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    address.removePrefix("https://").removePrefix("http://"),
+                    modifier = Modifier.weight(1f),
+                    fontSize = 13.sp,
+                    color = Freein.colors.ink2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                IconButton(
+                    onClick = { webView?.reload() },
+                    modifier = Modifier.size(36.dp).border(1.dp, Freein.colors.line2, CircleShape),
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Reload", modifier = Modifier.size(18.dp))
+                }
+                IconButton(
+                    onClick = { openOutside(context, address) },
+                    modifier = Modifier.size(36.dp).border(1.dp, Freein.colors.line2, CircleShape),
+                ) {
+                    Icon(Icons.Filled.OpenInBrowser, contentDescription = "Open in the browser", modifier = Modifier.size(18.dp))
+                }
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(36.dp).border(1.dp, Freein.colors.line2, CircleShape).testTag("closeBot"),
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Back to the chat", modifier = Modifier.size(18.dp))
+                }
+            }
         },
     ) { pad ->
         Box(modifier = Modifier.fillMaxSize().padding(pad)) {
