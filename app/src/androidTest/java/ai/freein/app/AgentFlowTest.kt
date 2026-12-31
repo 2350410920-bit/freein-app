@@ -50,6 +50,8 @@ class AgentFlowTest {
     private lateinit var server: MockWebServer
     private lateinit var scenario: ActivityScenario<MainActivity>
     private val chatCalls = AtomicInteger(0)
+    // Holds the chat stream open so the ten-second waiting line can be seen on a real frame.
+    private val holdChat = java.util.concurrent.atomic.AtomicBoolean(false)
 
     @Before
     fun setUp() {
@@ -75,6 +77,12 @@ class AgentFlowTest {
                         .setResponseCode(200)
                         .setHeader("Content-Type", "application/json")
                         .setBody(MODELS)
+
+                    path.endsWith("/chat/completions") && holdChat.get() -> MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "text/event-stream")
+                        .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n")
+                        .setBodyDelay(45, java.util.concurrent.TimeUnit.SECONDS)
 
                     path.endsWith("/chat/completions") -> {
                         val body = when (chatCalls.getAndIncrement()) {
@@ -483,6 +491,31 @@ class AgentFlowTest {
         compose.waitForIdle()
         Thread.sleep(2_000)
         shot("21-chat")
+    }
+
+    /**
+     * A slow start reads as waiting, not as a hang: ten seconds with nothing back, the line says
+     * so, and the control that started the turn is the one that stops it. Both frames are taken
+     * from a real run with the stream held open.
+     */
+    @Test
+    fun theWaitingLineAndTheStopControl() {
+        holdChat.set(true)
+        compose.onNodeWithTag("input").performTextInput("hold this open")
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag("stop").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntil(25_000) {
+            compose.onAllNodesWithTag("waiting-line").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("25-waiting")
+        compose.onNodeWithTag("stop").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Stopped.", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("26-stopped")
+        holdChat.set(false)
     }
 
     private fun shot(name: String) {

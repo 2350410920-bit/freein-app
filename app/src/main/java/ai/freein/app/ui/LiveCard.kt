@@ -107,8 +107,12 @@ class LiveCard {
     }
 
     /**
-     * A turn that says nothing at all for four minutes is not a turn that is working: say so and
-     * stop, rather than counting to twelve while the screen looks alive.
+     * A turn that says nothing at all for twelve minutes is not a turn that is working: say so and
+     * stop, rather than counting forever while the screen looks alive.
+     *
+     * Twelve, not four: the bot's host restarts for about nine minutes every four hours, and a
+     * turn queued inside that window is held and answered when it comes back (measured 2026-12-31:
+     * send 21:31:21, answer 21:33:21). Four minutes declared every restart a failure.
      */
     fun checkSilence(now: Long): Boolean {
         if (done || since > 0) return false
@@ -120,20 +124,33 @@ class LiveCard {
     }
 
     /**
-     * The run record is the truth about whether the turn worked. When the newest record is a
-     * failure or a cancellation that started after this card opened, the card follows it instead
-     * of sitting on "starting" while the history underneath already says otherwise.
+     * The run record is the truth about whether the turn worked. When the newest record for this
+     * card is a failure, a cancellation or a success that started after the card opened, the card
+     * follows it instead of sitting on "starting" while the history underneath already says
+     * otherwise.
+     *
+     * Success is in that list because a turn queued during a restart can be declared silent here
+     * before the runner comes back; when it does come back and answers, the record is how the card
+     * learns it was wrong. Without this the card stays "failed" over an answer that did arrive.
      */
     fun fromRun(recordStatus: String, recordAt: Long, recordAnswer: String): Boolean {
-        if (done || id.isBlank()) return false
+        if (id.isBlank()) return false
+        // A card that finished on its own (an answer or a real error arrived) stays finished. A card
+        // that only gave up because nothing came back may be corrected by the record.
+        if (done && !silent) return false
         if (recordAt < startedAt - 60_000) return false
-        if (recordStatus != "error" && recordStatus != "cancelled") return false
+        if (recordStatus != "error" && recordStatus != "cancelled" && recordStatus != "ok") return false
         done = true
         status = recordStatus
+        silent = false
         error = when {
+            recordStatus == "ok" -> ""
             recordAnswer.isNotBlank() -> recordAnswer
             recordStatus == "cancelled" -> "This turn was cancelled before it ran."
             else -> "The turn failed."
+        }
+        if (recordStatus == "ok" && parts.isEmpty() && recordAnswer.isNotBlank()) {
+            parts["final"] = recordAnswer
         }
         return true
     }
@@ -147,7 +164,7 @@ class LiveCard {
     }
 
     companion object {
-        const val SILENT_MS = 4 * 60 * 1000L
+        const val SILENT_MS = 12 * 60 * 1000L
         /** One request every 1.5 s while text is arriving, one every 3 s while waiting. */
         const val POLL_MS = 1_500L
         const val WAIT_MS = 3_000L

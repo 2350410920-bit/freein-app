@@ -167,17 +167,22 @@ fun ChatScreen(
                         .clip(CircleShape)
                         .background(D.ink)
                         .clickable {
-                            val text = input
-                            if (text.isNotBlank()) {
-                                input = ""
-                                vm.send(text)
+                            if (state.running) {
+                                vm.stop()
+                            } else {
+                                val text = input
+                                if (text.isNotBlank()) {
+                                    input = ""
+                                    vm.send(text)
+                                }
                             }
                         }
-                        .testTag("send"),
+                        .testTag(if (state.running) "stop" else "send"),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.running) {
-                        Text("…", color = D.bg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        // A square, not an ellipsis: the same control stops the turn it started.
+                        Box(Modifier.size(11.dp).clip(RoundedCornerShape(2.dp)).background(D.bg))
                     } else {
                         ai.freein.app.ui.shell.ArrowUp(D.bg)
                     }
@@ -223,6 +228,16 @@ fun ChatScreen(
                         sponsored = index == state.messages.lastIndex && message.role != "user",
                         onOpenSettings = { showSettings = true },
                     )
+                }
+                if (state.waiting) {
+                    item {
+                        Text(
+                            ChatViewModel.NO_ANSWER,
+                            fontSize = 13.sp,
+                            color = Freein.colors.ink2,
+                            modifier = Modifier.fillMaxWidth().testTag("waiting-line"),
+                        )
+                    }
                 }
                 if (state.activity.isNotEmpty()) {
                     item { Text("Agent activity", fontSize = 11.sp, color = Freein.colors.ink2, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 8.dp)) }

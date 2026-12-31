@@ -205,6 +205,16 @@ private fun LiveSection(card: LiveCard, onDismiss: () -> Unit) {
             Box(Modifier.weight(1f))
             if (card.done) TextButton(onClick = onDismiss, modifier = Modifier.testTag("dismissLive")) { Text("clear", fontSize = 11.sp) }
         }
+        // Queued and not started yet: say what is happening, because a ticking counter on its own
+        // reads as a hang. The sentence is only used on this path, where the run really is held.
+        if (!card.done && card.status != "running") {
+            Text(
+                ConsoleViewModel.QUEUED_NOTE,
+                fontSize = 12.sp,
+                color = Freein.colors.ink2,
+                modifier = Modifier.testTag("queued-note"),
+            )
+        }
         card.tools.forEach { t ->
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                 Text(t.name.uppercase(), fontSize = 10.sp, color = Freein.colors.ink2)
