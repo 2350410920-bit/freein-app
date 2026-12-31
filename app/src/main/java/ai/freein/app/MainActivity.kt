@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
                                 vm = console,
                                 autoCode = settings.invite,
                                 onOpenWeb = { surface = "web" },
-                                onClose = { surface = "chat" },
+                                onClose = { surface = "home" },
                                 onSignedIn = { code ->
                                     val next = settings.copy(invite = code)
                                     store.save(next)
@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
                         }
                         "web" -> BotWebScreen(
                             url = intent.getStringExtra(EXTRA_BOT_URL) ?: ai.freein.app.ui.DEFAULT_BOT_URL,
-                            onClose = { surface = "chat" },
+                            onClose = { surface = "home" },
                         )
                         else -> ShellScreen(
                             vm = vm,

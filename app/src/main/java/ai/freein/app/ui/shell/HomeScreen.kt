@@ -213,18 +213,19 @@ private fun MenuPanel(
             .background(D.surface)
             .padding(vertical = 4.dp)
     ) {
-        MenuRow("Recent chats", onOpenRecent)
-        MenuRow("Settings", onOpenSettings)
-        MenuRow("Console", onOpenConsole)
+        MenuRow("Recent chats", onOpenRecent, "menu-recent")
+        MenuRow("Settings", onOpenSettings, "menu-settings")
+        MenuRow("Console", onOpenConsole, "openBot")
     }
 }
 
 @Composable
-private fun MenuRow(label: String, onClick: () -> Unit) {
+private fun MenuRow(label: String, onClick: () -> Unit, tag: String = "") {
     Row(
         Modifier
             .fillMaxWidth()
             .height(D.rowH)
+            .testTag(tag)
             .clickable { onClick() }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
