@@ -24,6 +24,7 @@ import kotlinx.serialization.json.jsonPrimitive
 class ConsoleViewModel(
     private val client: ConsoleClient,
     private val apiKey: String,
+    originFallback: Boolean = false,
 ) : ViewModel() {
 
     data class RunRow(
@@ -50,7 +51,13 @@ class ConsoleViewModel(
         val busy: Boolean = false,
     )
 
-    private val _ui = MutableStateFlow(Ui())
+    private val _ui = MutableStateFlow(
+        Ui(
+            notice = if (originFallback) {
+                "Talking to freein-ai.pages.dev: the saved address is not a usable URL."
+            } else "",
+        ),
+    )
     val ui: StateFlow<Ui> = _ui
 
     private var pollJob: Job? = null

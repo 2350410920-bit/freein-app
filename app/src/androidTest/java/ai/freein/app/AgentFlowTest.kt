@@ -292,6 +292,7 @@ class AgentFlowTest {
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
             .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
             .putExtra(MainActivity.EXTRA_OPEN_BOT, true)
+        println("TEST-CONSOLE-BASEURL=" + server.url("/v1"))
         scenario = ActivityScenario.launch(intent)
 
         compose.waitUntil(20_000) {

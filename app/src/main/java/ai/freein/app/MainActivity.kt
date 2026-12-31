@@ -69,9 +69,15 @@ class MainActivity : ComponentActivity() {
                             val console: ConsoleViewModel = viewModel(
                                 factory = viewModelFactory {
                                     initializer {
+                                        val origin = ConsoleClient.originOf(settings.baseUrl)
+                                        println("CONSOLE-BASEURL baseUrl='${settings.baseUrl}' origin='$origin'")
                                         ConsoleViewModel(
-                                            client = ConsoleClient(ConsoleClient.originOf(settings.baseUrl)),
+                                            client = ConsoleClient(origin),
                                             apiKey = settings.apiKey,
+                                            // Loud in the screen too: the console is on the public
+                                            // host because the saved address was not usable.
+                                            originFallback = origin == ConsoleClient.PUBLIC_HOST &&
+                                                !settings.baseUrl.trimEnd('/').removeSuffix("/v1").startsWith("http"),
                                         )
                                     }
                                 },

@@ -96,10 +96,22 @@ class ConsoleClient(origin: String) {
         private val JSON = "application/json; charset=utf-8".toMediaType()
 
         /** The origin the page lives on, from the endpoint the app already stores. */
+        const val PUBLIC_HOST = "https://freein-ai.pages.dev"
+
+        /**
+         * Where the console talks. A saved address that is not an http URL falls back to the public
+         * host, which is right for someone who typed nonsense and wrong for anything that meant to
+         * point somewhere else, so both the input and the decision are printed: a run that ends up
+         * on the wrong host has to say so rather than quietly answering from the live site.
+         */
         fun originOf(baseUrl: String): String {
             val trimmed = baseUrl.trimEnd('/')
             val cut = trimmed.removeSuffix("/v1")
-            return if (cut.startsWith("http")) cut else "https://freein-ai.pages.dev"
+            val usable = cut.startsWith("http")
+            val origin = if (usable) cut else PUBLIC_HOST
+            if (!usable) println("CONSOLE-ORIGIN-FALLBACK baseUrl='$baseUrl' origin='$origin'")
+            println("CONSOLE-ORIGIN baseUrl='$baseUrl' origin='$origin' fellBack=${!usable}")
+            return origin
         }
 
         fun runsOf(state: JsonObject): JsonArray =
