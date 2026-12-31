@@ -216,19 +216,7 @@ fun ChatScreen(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (state.messages.isNotEmpty()) {
-                    // One muted line instead of a three-line block: the frame starts the thread at
-                    // the first message, and the workspace still has to be somewhere visible.
-                    item {
-                        Text(
-                            "Runs in ${state.workspacePath} - every write and command waits for you",
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = Freein.colors.ink2,
-                            modifier = Modifier.fillMaxWidth().testTag("workspace-line"),
-                        )
-                    }
-                }
+
                 itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
                     MessageBubble(
                         message,
