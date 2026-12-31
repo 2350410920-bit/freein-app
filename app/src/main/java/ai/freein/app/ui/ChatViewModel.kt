@@ -92,6 +92,14 @@ class ChatViewModel(
         refreshModels()
     }
 
+    /** A new chat: the transcript and the model's memory of it both start empty. Files stay. */
+    fun newChat() {
+        history.clear()
+        _state.update {
+            it.copy(messages = emptyList(), activity = emptyList(), approval = null, running = false)
+        }
+    }
+
     fun updateSettings(settings: AppSettings) {
         store.save(settings)
         _state.update { it.copy(settings = settings) }

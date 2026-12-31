@@ -16,6 +16,7 @@ import ai.freein.app.ui.ConsoleViewModel
 import ai.freein.app.ui.ChatViewModel
 import ai.freein.app.ui.FreeinTheme
 import ai.freein.app.ui.InviteGate
+import ai.freein.app.ui.shell.ShellScreen
 import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -86,7 +87,7 @@ class MainActivity : ComponentActivity() {
                                 vm = console,
                                 autoCode = settings.invite,
                                 onOpenWeb = { surface = "web" },
-                                onClose = { surface = "chat" },
+                                onClose = { surface = "home" },
                                 onSignedIn = { code ->
                                     val next = settings.copy(invite = code)
                                     store.save(next)
@@ -96,13 +97,18 @@ class MainActivity : ComponentActivity() {
                         }
                         "web" -> BotWebScreen(
                             url = intent.getStringExtra(EXTRA_BOT_URL) ?: ai.freein.app.ui.DEFAULT_BOT_URL,
-                            onClose = { surface = "chat" },
+                            onClose = { surface = "home" },
                         )
-                        else -> ChatScreen(
-                            vm,
+                        else -> ShellScreen(
+                            vm = vm,
                             dark = dark,
                             onToggleTheme = { dark = !dark },
-                            onOpenBot = { surface = "console" },
+                            onOpenConsole = { surface = "console" },
+                            onSignOut = {
+                                val next = settings.copy(invite = "", apiKey = "")
+                                store.save(next)
+                                settings = next
+                            },
                         )
                     }
                 }
