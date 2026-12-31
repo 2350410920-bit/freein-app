@@ -7,6 +7,7 @@ import ai.freein.app.agent.Diff
 import ai.freein.app.agent.Tools
 import ai.freein.app.agent.Workspace
 import ai.freein.app.net.ChatMessage
+import ai.freein.app.net.Failures
 import ai.freein.app.net.FreeinClient
 import ai.freein.app.net.ModelInfo
 import ai.freein.app.net.StreamEvent
@@ -151,7 +152,7 @@ class ChatViewModel(
                 val models = client.listModels(settings)
                 _state.update { it.copy(models = models, modelsError = null) }
             } catch (e: Exception) {
-                _state.update { it.copy(modelsError = e.message ?: "could not load models") }
+                _state.update { it.copy(modelsError = Failures.describe(e)) }
             }
         }
     }
@@ -269,12 +270,13 @@ class ChatViewModel(
             // Ninety seconds of silence and a dead upstream arrive here as the same thing: the
             // turn produced no answer. Say that in words a person can act on, not the exception.
             val silent = e is SocketTimeoutException || e.cause is SocketTimeoutException
+            val note = Failures.describe(e)
             _state.update { s ->
                 val messages = if (silent) s.messages.filterNot { it.role == "assistant" && it.text.isBlank() } else s.messages
                 s.copy(
                     messages = messages + UiMessage(
                         role = "error",
-                        text = if (silent) NO_ANSWER else (e.message ?: e.toString()),
+                        text = if (silent) NO_ANSWER else note,
                         error = true,
                     ),
                     running = false,
