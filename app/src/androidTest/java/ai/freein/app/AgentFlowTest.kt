@@ -511,6 +511,11 @@ class AgentFlowTest {
     fun theWaitingLineAndTheStopControl() {
         holdChat.set(true)
         compose.onNodeWithTag("input").performTextInput("hold this open")
+        // The keyboard is up after typing and it covers the composer's send control, so a tap
+        // would land on the keyboard and nothing would be sent.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
+        Thread.sleep(800)
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag("stop").fetchSemanticsNodes().isNotEmpty()
