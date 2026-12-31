@@ -48,7 +48,6 @@ fun SettingsScreen(
     userName: String,
     model: String,
     apiKeySet: Boolean,
-    workspace: String,
     dark: Boolean,
     onModel: (String) -> Unit,
     onApiKey: (String) -> Unit,
@@ -103,10 +102,6 @@ fun SettingsScreen(
             SettingRow("API key", if (apiKeySet) "Saved" else "Create") { keyDialog = true }
             Divider()
             SettingRow("Appearance", if (dark) "Dark" else "Light") { onToggleTheme() }
-            if (workspace.isNotBlank()) {
-                Divider()
-                SettingRow("Workspace", workspace, mono = true) { }
-            }
         }
         Spacer(Modifier.weight(1f))
         Box(
