@@ -102,7 +102,9 @@ fun HomeScreen(
         ) {
             MascotMark()
             Spacer(Modifier.height(D.gapL))
-            Text("Hi, $userName", color = D.ink, fontSize = D.tTitle, fontWeight = FontWeight.SemiBold)
+            // No name is known to the app: the invite code is the identity. A made-up "Ash" on
+            // everyone's screen is worse than no name at all.
+            Text(if (userName.isBlank()) "Hi" else "Hi, $userName", color = D.ink, fontSize = D.tTitle, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(D.gapXs))
             Text("What can I help with?", color = D.ink2, fontSize = D.tSub)
         }

@@ -48,6 +48,7 @@ fun SettingsScreen(
     userName: String,
     model: String,
     apiKeySet: Boolean,
+    models: List<String>,
     workspace: String,
     dark: Boolean,
     onModel: (String) -> Unit,
@@ -85,11 +86,23 @@ fun SettingsScreen(
             Box(
                 Modifier.size(86.dp).clip(CircleShape).background(D.surface).border(1.dp, D.border, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { Text(userName.take(1).uppercase(), color = D.ink, fontSize = 32.sp, fontWeight = FontWeight.Medium) }
+            ) {
+                Text(
+                    if (userName.isBlank()) "·" else userName.take(1).uppercase(),
+                    color = D.ink,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
             Spacer(Modifier.height(D.gapS))
-            Text(userName, color = D.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (userName.isBlank()) "This device" else userName,
+                color = D.ink,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
             Spacer(Modifier.height(2.dp))
-            Text("Signed in with Google", color = D.ink3, fontSize = 12.sp)
+            Text("Signed in with an invite code", color = D.ink3, fontSize = 12.sp)
         }
         Spacer(Modifier.height(D.gapL))
         Column(
@@ -130,7 +143,7 @@ fun SettingsScreen(
             title = { Text("Model", color = D.ink, fontSize = D.tBody, fontWeight = FontWeight.Medium) },
             text = {
                 Column {
-                    SHELL_MODELS.forEach { m ->
+                    (if (models.isEmpty()) SHELL_MODELS else models).forEach { m ->
                         Row(
                             Modifier.fillMaxWidth().height(44.dp).clickable { modelSheet = false; onModel(m) },
                             verticalAlignment = Alignment.CenterVertically,

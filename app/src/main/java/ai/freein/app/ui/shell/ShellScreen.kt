@@ -36,8 +36,11 @@ fun ShellScreen(
                 onBack = { surface = "home" },
             )
             "settings" -> SettingsScreen(
-                userName = "Ash",
+                userName = "",
                 model = state.settings.model,
+                // The endpoint's own list, the same one the chat's picker shows. The hardcoded four
+                // disagreed with it and listed freein-coder as a peer when it is an alias.
+                models = state.models.map { it.label ?: it.id },
                 apiKeySet = state.settings.apiKey.isNotBlank(),
                 workspace = state.workspacePath,
                 dark = dark,
@@ -48,7 +51,7 @@ fun ShellScreen(
                 onBack = { surface = "home" },
             )
             else -> HomeScreen(
-                userName = "Ash",
+                userName = "",
                 onSend = { text ->
                     vm.send(text)
                     surface = "chat"
