@@ -377,11 +377,7 @@ class AgentFlowTest {
     @Test
     fun agentListsReadsAndWritesWithApproval() {
         compose.onNodeWithTag("input").performTextInput("read notes.txt and add bread to my list")
-        // The keyboard is up after typing and covers the send control: without this the tap lands
-        // on the keyboard and the turn never starts.
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-        compose.waitForIdle()
-        Thread.sleep(800)
+        compose.hideKeyboard() // otherwise the tap lands on the keyboard, not on send
         compose.onNodeWithTag("send").performClick()
 
         // 1. the answer streams in
@@ -516,11 +512,7 @@ class AgentFlowTest {
     fun theWaitingLineAndTheStopControl() {
         holdChat.set(true)
         compose.onNodeWithTag("input").performTextInput("hold this open")
-        // The keyboard is up after typing and it covers the composer's send control, so a tap
-        // would land on the keyboard and nothing would be sent.
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-        compose.waitForIdle()
-        Thread.sleep(800)
+        compose.hideKeyboard() // the composer's send sits under the keyboard
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag("stop").fetchSemanticsNodes().isNotEmpty()
