@@ -172,6 +172,8 @@ class AgentFlowTest {
         compose.onNodeWithTag("invite-code").performTextClearance()
         compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
         compose.onNodeWithTag("invite-submit").performClick()
+        Thread.sleep(2_500)
+        shot("11a-after-good-code")
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
@@ -456,6 +458,8 @@ class AgentFlowTest {
             }
         }
         compose.onAllNodesWithText("Install freein")[0].performClick()
+        // The chip fills the composer; sending is what leaves Home for the chat.
+        compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("chat").fetchSemanticsNodes().isNotEmpty()
         }
