@@ -10,6 +10,9 @@ default), streams the answer, and works inside one folder on your phone.
 ## What it does
 
 - **Chat** with streaming answers from `POST {endpoint}/chat/completions`.
+- **Console**: the bot's own console (`/bot` on the worker) in a shell, so a real turn on the
+  runner can be started and watched from the phone. It is the same page the browser gets, with
+  the same invite gate and the same live card; the app adds no engine of its own there.
 - **Model picker** filled from the live `GET {endpoint}/models` list.
 - **Agent loop** with four tools: `list_files`, `read_file`, `write_file`, `run_shell`.
 - **Approval** before every write and every shell command, showing the command or the

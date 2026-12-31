@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import ai.freein.app.ui.BotWebScreen
 import ai.freein.app.ui.ChatScreen
 import ai.freein.app.ui.ChatViewModel
 import ai.freein.app.ui.FreeinTheme
@@ -46,7 +47,22 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 } else {
-                    ChatScreen(vm, dark = dark, onToggleTheme = { dark = !dark })
+                    var showBot by rememberSaveable { mutableStateOf(false) }
+                    if (showBot) {
+                        // The console is the page, not a copy of it. The extra exists so a test
+                        // can point the shell at a local server instead of the live site.
+                        BotWebScreen(
+                            url = intent.getStringExtra(EXTRA_BOT_URL) ?: ai.freein.app.ui.DEFAULT_BOT_URL,
+                            onClose = { showBot = false },
+                        )
+                    } else {
+                        ChatScreen(
+                            vm,
+                            dark = dark,
+                            onToggleTheme = { dark = !dark },
+                            onOpenBot = { showBot = true },
+                        )
+                    }
                 }
                 }
             }
@@ -56,5 +72,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_BASE_URL = "freein.baseUrl"
         const val EXTRA_API_KEY = "freein.apiKey"
+        const val EXTRA_BOT_URL = "freein.botUrl"
     }
 }

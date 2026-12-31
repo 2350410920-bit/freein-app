@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -72,7 +73,12 @@ import androidx.compose.runtime.collectAsState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Unit = {}) {
+fun ChatScreen(
+    vm: ChatViewModel,
+    dark: Boolean = true,
+    onToggleTheme: () -> Unit = {},
+    onOpenBot: () -> Unit = {},
+) {
     val state by vm.state.collectAsState()
     var input by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
@@ -114,6 +120,20 @@ fun ChatScreen(vm: ChatViewModel, dark: Boolean = true, onToggleTheme: () -> Uni
                     }
                 },
                 actions = {
+                    // The console, on the phone: the same page the worker serves, in a shell.
+                    IconButton(
+                        onClick = onOpenBot,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .border(1.dp, Freein.colors.line2, CircleShape)
+                            .testTag("openBot"),
+                    ) {
+                        Icon(
+                            Icons.Filled.Computer,
+                            contentDescription = "The bot's console",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                     IconButton(
                         onClick = onToggleTheme,
                         modifier = Modifier
