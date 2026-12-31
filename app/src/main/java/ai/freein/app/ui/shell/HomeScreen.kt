@@ -45,7 +45,7 @@ import ai.freein.app.ui.Freein
 @Composable
 fun HomeScreen(
     userName: String,
-    onSend: (String) -> Unit,
+    onSend: (String) -> Boolean,
     onOpenConsole: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenRecent: () -> Unit,
@@ -117,10 +117,10 @@ fun HomeScreen(
             onValueChange = { text = it },
             onSend = {
                 val t = text.trim()
-                if (t.isNotEmpty()) {
-                    text = ""
-                    onSend(t)
-                }
+                // Clear the field only when the message was actually taken. A send the view model
+                // refused (a turn is already running) used to erase what the person typed and say
+                // nothing at all.
+                if (t.isNotEmpty() && onSend(t)) text = ""
             },
         )
         Spacer(Modifier.height(D.gapM))

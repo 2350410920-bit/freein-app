@@ -53,8 +53,13 @@ fun ShellScreen(
             else -> HomeScreen(
                 userName = "Ash",
                 onSend = { text ->
-                    vm.send(text)
+                    val busy = state.running
+                    if (!busy) vm.send(text)
+                    // Either way the person ends up looking at the conversation: if a turn is
+                    // already running, the answer they are waiting for is here, and their words
+                    // are still in the composer for when it finishes.
                     surface = "chat"
+                    !busy
                 },
                 onOpenConsole = onOpenConsole,
                 onOpenSettings = { surface = "settings" },
