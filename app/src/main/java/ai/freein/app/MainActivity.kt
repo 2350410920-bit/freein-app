@@ -47,7 +47,9 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 } else {
-                    var showBot by rememberSaveable { mutableStateOf(false) }
+                    var showBot by rememberSaveable {
+                        mutableStateOf(intent.getBooleanExtra(EXTRA_OPEN_BOT, false))
+                    }
                     if (showBot) {
                         // The console is the page, not a copy of it. The extra exists so a test
                         // can point the shell at a local server instead of the live site.
@@ -73,5 +75,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_BASE_URL = "freein.baseUrl"
         const val EXTRA_API_KEY = "freein.apiKey"
         const val EXTRA_BOT_URL = "freein.botUrl"
+        // Test only: open the shell straight away, for a capture that does not depend on a tap.
+        const val EXTRA_OPEN_BOT = "freein.openBot"
     }
 }

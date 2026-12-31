@@ -203,8 +203,31 @@ class AgentFlowTest {
         compose.onNodeWithTag("openBot").performClick()
         Thread.sleep(800)
         shot("12-bot-tap")
-        Thread.sleep(10_000)
+        val openedByTap = runCatching {
+            compose.waitUntil(8_000) {
+                compose.onAllNodesWithTag("botWeb").fetchSemanticsNodes().isNotEmpty()
+            }
+        }.isSuccess
+        println("CONSOLE-OPENED-BY-TAP=$openedByTap")
+        Thread.sleep(9_000)
         shot("13-bot-loaded")
+        if (!openedByTap) {
+            // The tap did not open it, so open it directly: the screen still has to be looked at,
+            // and the line above is the evidence that the button itself needs attention.
+            scenario.close()
+            val direct = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+                .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
+                .putExtra(MainActivity.EXTRA_BOT_URL, "https://freein-ai.pages.dev/bot")
+                .putExtra(MainActivity.EXTRA_OPEN_BOT, true)
+            scenario = ActivityScenario.launch(direct)
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithTag("botWeb").fetchSemanticsNodes().isNotEmpty()
+            }
+            shot("14-bot-direct")
+            Thread.sleep(10_000)
+            shot("15-bot-direct-loaded")
+        }
     }
 
     @After
