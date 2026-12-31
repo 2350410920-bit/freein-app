@@ -170,11 +170,45 @@ class ChatViewModel(
             }
             return
         }
+        dropTrailingFailedAttempt()
         history.add(ChatMessage(role = "user", content = text))
         _state.update {
             it.copy(messages = it.messages + UiMessage(role = "user", text = text), running = true, turnFailed = false)
         }
         runJob = viewModelScope.launch { runAgent(current.settings) }
+    }
+
+    /**
+     * A turn that produced no answer must not leave its question behind, in the transcript or in
+     * the model's memory: once the person sends again, the screen would show the same question
+     * twice with one answer, and the model would be asked it twice.
+     *
+     * So before a new message goes in, a trailing failed attempt is removed: the last error line,
+     * and the question it belongs to when nothing in between ever answered. A question that got an
+     * answer is never touched.
+     *
+     * Intended consequence, do not "fix" it back: a person who fails and then types something
+     * unrelated will see the old unanswered question disappear from the screen. It was never
+     * answered, the error line already said so, and keeping it is exactly what produces the
+     * duplicate question the moment they send the same thing again.
+     */
+    private fun dropTrailingFailedAttempt() {
+        val messages = _state.value.messages
+        if (messages.isEmpty() || messages.last().role != "error") return
+        val askedAt = messages.indexOfLast { it.role == "user" }
+        if (askedAt < 0) return
+        val answered = messages.drop(askedAt + 1).any { it.role == "assistant" && it.text.isNotBlank() }
+        if (answered) return
+
+        _state.update { it.copy(messages = it.messages.take(askedAt)) }
+
+        // The same attempt out of the model's memory. Every turn appends its own question last, so
+        // the nearest user entry is this attempt's; everything after it (a partial answer, a tool
+        // call, a tool result) belongs to the same attempt and goes with it.
+        while (history.isNotEmpty()) {
+            val last = history.removeAt(history.size - 1)
+            if (last.role == "user") break
+        }
     }
 
     private suspend fun runAgent(settings: AppSettings) {
