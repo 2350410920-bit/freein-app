@@ -115,6 +115,7 @@ fun SettingsScreen(
                 .height(D.buttonH)
                 .clip(RoundedCornerShape(D.rButton))
                 .border(1.dp, D.border, RoundedCornerShape(D.rButton))
+                .testTag("sign-out")
                 .clickable { onSignOut() },
             contentAlignment = Alignment.Center,
         ) { Text("Sign out", color = D.signOutLabel, fontSize = D.tBody) }

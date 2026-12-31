@@ -485,6 +485,62 @@ class AgentFlowTest {
         shot("21-chat")
     }
 
+
+    /**
+     * A code is a person: signing out has to take the transcript, the key and the files with it.
+     * The view model outlives the gate, so this is the case that leaks if only prefs are cleared.
+     */
+    @Test
+    fun signOutClearsTheSession() {
+        compose.onNodeWithTag("input").performTextInput("remember this")
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("chat").fetchSemanticsNodes().isNotEmpty()
+        }
+        // A file in the workspace, as the agent would have written one.
+        val ws = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "workspace")
+        File(ws, "private.txt").writeText("the previous person's file")
+
+        compose.onNodeWithTag("chatBack").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("home-menu").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("menu-settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("menu-settings").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("sign-out").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("sign-out").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("22-signed-out")
+        assertTrue("the workspace kept the previous session's file", !File(ws, "private.txt").exists())
+
+        // A second code, the way a different person would enter one.
+        compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
+        Thread.sleep(600)
+        compose.onNodeWithTag("invite-submit").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("23-second-code")
+
+        compose.onNodeWithTag("input").performTextInput("second")
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("chat").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("24-after-second-code")
+        assertTrue(
+            "the previous transcript came back with the second code",
+            compose.onAllNodesWithText("remember this", substring = true).fetchSemanticsNodes().isEmpty(),
+        )
+    }
+
     private fun shot(name: String) {
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "shots")

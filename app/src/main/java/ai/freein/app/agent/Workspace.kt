@@ -60,6 +60,15 @@ class Workspace(val root: File) {
         return file
     }
 
+    /**
+     * Sign-out empties the folder. A code is a person, and the next code must not inherit the last
+     * person's files - so this deletes what is there and seeds the folder again.
+     */
+    fun clear() {
+        root.listFiles()?.forEach { it.deleteRecursively() }
+        seed()
+    }
+
     /** Seeds a couple of files so the workspace is not empty on first launch. */
     fun seed() {
         if (root.listFiles()?.isNotEmpty() == true) return

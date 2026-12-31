@@ -105,6 +105,9 @@ class MainActivity : ComponentActivity() {
                             onToggleTheme = { dark = !dark },
                             onOpenConsole = { surface = "console" },
                             onSignOut = {
+                                // The view model outlives the gate: without this the next code sees
+                                // the previous transcript, the previous key and the previous files.
+                                vm.signOut()
                                 val next = settings.copy(invite = "", apiKey = "")
                                 store.save(next)
                                 settings = next

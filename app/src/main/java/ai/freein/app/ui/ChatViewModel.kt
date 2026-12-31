@@ -100,6 +100,21 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * Sign out for real. Clearing the saved invite and key is not enough: this view model outlives
+     * the gate, so its transcript, its memory of the conversation, the key it holds and the files in
+     * the workspace would all still be here for the next person who enters a code.
+     */
+    fun signOut() {
+        approvalDeferred?.cancel()
+        approvalDeferred = null
+        history.clear()
+        workspace.clear()
+        val cleared = _state.value.settings.copy(apiKey = "", invite = "")
+        store.save(cleared)
+        _state.value = ChatUiState(settings = cleared, workspacePath = workspace.root.absolutePath)
+    }
+
     fun updateSettings(settings: AppSettings) {
         store.save(settings)
         _state.update { it.copy(settings = settings) }
