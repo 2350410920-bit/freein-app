@@ -171,6 +171,11 @@ class AgentFlowTest {
 
         compose.onNodeWithTag("invite-code").performTextClearance()
         compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
+        // The keyboard covers Continue at this height, so a tap lands on the keyboard instead of the
+        // button and the code is never sent. Close the keyboard first.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
+        Thread.sleep(600)
         compose.onNodeWithTag("invite-submit").performClick()
         Thread.sleep(2_500)
         shot("11a-after-good-code")
