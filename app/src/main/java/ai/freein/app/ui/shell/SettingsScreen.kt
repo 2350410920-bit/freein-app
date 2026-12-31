@@ -106,8 +106,8 @@ fun SettingsScreen(
             Modifier
                 .fillMaxWidth()
                 .height(D.buttonH)
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, D.border, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(D.rButton))
+                .border(1.dp, D.border, RoundedCornerShape(D.rButton))
                 .clickable { onSignOut() },
             contentAlignment = Alignment.Center,
         ) { Text("Sign out", color = D.signOutLabel, fontSize = D.tBody) }

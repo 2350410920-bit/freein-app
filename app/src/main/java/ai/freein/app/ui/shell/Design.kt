@@ -36,9 +36,10 @@ object D {
     val gapXl = 40.dp
 
     // shape
-    val rChip = 10.dp
-    val rField = 14.dp
+    val rChip = 20.dp      // frame chips read ~20 on a 51px chip
+    val rField = 26.dp     // the composer is nearly a pill in the frames
     val rCard = 16.dp
+    val rButton = 28.dp    // Continue and Sign out are pills at 56-58 tall
     val rPill = 999.dp
 
     // type scale (sp; weight in the component)

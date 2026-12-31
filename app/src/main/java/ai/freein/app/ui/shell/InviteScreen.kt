@@ -132,7 +132,7 @@ fun InviteScreen(baseUrl: String, onAccepted: (String) -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .height(D.buttonH)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(D.rButton))
                 .background(if (enabled) D.ink else D.surface)
                 .clickable(enabled = enabled) { submit() }
                 .testTag("invite-submit"),

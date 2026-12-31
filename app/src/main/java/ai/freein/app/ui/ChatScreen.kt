@@ -462,7 +462,7 @@ private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpen
         return
     }
     val isUser = message.role == "user"
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(20.dp)
     val background = if (isUser) c.ink else c.bg2
     val textColor = when {
         isUser -> c.bg
