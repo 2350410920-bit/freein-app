@@ -123,7 +123,7 @@ fun Wordmark(color: Color = D.ink) {
         Text(
             "in",
             color = color,
-            fontSize = D.tWordmark + 2.sp,
+            fontSize = (D.tWordmark.value + 2).sp,
             fontWeight = FontWeight.SemiBold,
             fontStyle = FontStyle.Italic,
             fontFamily = FontFamily.Serif,
