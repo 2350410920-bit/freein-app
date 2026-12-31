@@ -66,9 +66,9 @@ fun SettingsScreen(
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().height(D.avatar)) {
             Box(
-                Modifier.size(D.avatar).clip(CircleShape).testTag("settings-back").clickable { onBack() },
+                Modifier.size(32.dp).clip(CircleShape).border(1.dp, D.border, CircleShape).testTag("settings-back").clickable { onBack() },
                 contentAlignment = Alignment.Center,
-            ) { Text("‹", color = D.ink, fontSize = 20.sp) }
+            ) { ChevronLeft(D.ink) }
             Text(
                 "Settings",
                 color = D.ink,
@@ -80,9 +80,9 @@ fun SettingsScreen(
         Spacer(Modifier.height(D.gapXl))
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                Modifier.size(56.dp).clip(CircleShape).background(D.surface).border(1.dp, D.border, CircleShape),
+                Modifier.size(86.dp).clip(CircleShape).background(D.surface).border(1.dp, D.border, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { Text(userName.take(1).uppercase(), color = D.ink, fontSize = 22.sp, fontWeight = FontWeight.Medium) }
+            ) { Text(userName.take(1).uppercase(), color = D.ink, fontSize = 32.sp, fontWeight = FontWeight.Medium) }
             Spacer(Modifier.height(D.gapS))
             Text(userName, color = D.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(2.dp))
@@ -106,8 +106,8 @@ fun SettingsScreen(
             Modifier
                 .fillMaxWidth()
                 .height(D.buttonH)
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, D.border, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(D.rButton))
+                .border(1.dp, D.border, RoundedCornerShape(D.rButton))
                 .clickable { onSignOut() },
             contentAlignment = Alignment.Center,
         ) { Text("Sign out", color = D.signOutLabel, fontSize = D.tBody) }
@@ -193,7 +193,7 @@ private fun SettingRow(label: String, value: String, onClick: () -> Unit) {
         Spacer(Modifier.weight(1f))
         Text(value, color = D.ink2, fontSize = D.tBody)
         Spacer(Modifier.width(D.gapXs))
-        Text("›", color = D.ink3, fontSize = 16.sp)
+        ChevronRight(D.ink3)
     }
 }
 

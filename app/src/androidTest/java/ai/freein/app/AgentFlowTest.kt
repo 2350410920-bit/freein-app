@@ -171,7 +171,14 @@ class AgentFlowTest {
 
         compose.onNodeWithTag("invite-code").performTextClearance()
         compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
+        // The keyboard covers Continue at this height, so a tap lands on the keyboard instead of the
+        // button and the code is never sent. Close the keyboard first.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
+        Thread.sleep(600)
         compose.onNodeWithTag("invite-submit").performClick()
+        Thread.sleep(2_500)
+        shot("11a-after-good-code")
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
@@ -281,7 +288,8 @@ class AgentFlowTest {
                     path.startsWith("/api/app/live") -> {
                         livePolls++
                         val done = livePolls >= 8
-                        MockResponse().setBody(liveEvents(done))
+                        val since = req.requestUrl?.queryParameter("since")?.toIntOrNull() ?: 0
+                        MockResponse().setBody(liveEvents(done, since))
                     }
                     else -> MockResponse().setResponseCode(404).setBody("{}")
                 }
@@ -328,16 +336,19 @@ class AgentFlowTest {
         if (!sawAnswer) throw AssertionError("the live card never showed the turn's answer; see 16, 16b and 17")
     }
 
-    private fun liveEvents(done: Boolean): String {
+    private fun liveEvents(done: Boolean, since: Int): String {
+        // Only what the caller has not seen: the app sends the cursor it has reached, and a mock
+        // that re-sends the whole turn makes the card repeat itself.
         val events = mutableListOf(
-            """{"seq":1,"k":"status","s":"running"}""",
-            """{"seq":2,"k":"text","id":"p1","d":"reading notes.txt","r":"assistant"}""",
-            """{"seq":3,"k":"tool","id":"c1","name":"bash","s":"running","arg":"cat notes.txt"}""",
-            """{"seq":4,"k":"tool","id":"c1","name":"bash","s":"completed","arg":"cat notes.txt","out":"coffee"}""",
-            """{"seq":5,"k":"text","id":"p2","d":"done: bread added to the list","r":"assistant"}"""
+            1 to """{"seq":1,"k":"status","s":"running"}""",
+            2 to """{"seq":2,"k":"text","id":"p1","d":"reading notes.txt","r":"assistant"}""",
+            3 to """{"seq":3,"k":"tool","id":"c1","name":"bash","s":"running","arg":"cat notes.txt"}""",
+            4 to """{"seq":4,"k":"tool","id":"c1","name":"bash","s":"completed","arg":"cat notes.txt","out":"coffee"}""",
+            5 to """{"seq":5,"k":"text","id":"p2","d":"done: bread added to the list","r":"assistant"}"""
         )
-        if (done) events.add("""{"seq":6,"k":"done","status":"ok"}""")
-        return """{"ok":true,"found":true,"seq":${if (done) 6 else 5},"events":[${events.joinToString(",")}]}"""
+        if (done) events.add(6 to """{"seq":6,"k":"done","status":"ok"}""")
+        val fresh = events.filter { it.first > since }.map { it.second }
+        return """{"ok":true,"found":true,"seq":${if (done) 6 else 5},"events":[${fresh.joinToString(",")}]}"""
     }
 
     @After
@@ -352,7 +363,13 @@ class AgentFlowTest {
         compose.onNodeWithTag("send").performClick()
 
         // 1. the answer streams in
-        compose.waitUntil(30_000) { scrollToText("Reading the workspace") }
+        try {
+            compose.waitUntil(30_000) { scrollToText("Reading the workspace") }
+        } catch (e: Throwable) {
+            // A failed wait with no picture says nothing about why; this one does.
+            shot("4a-no-stream")
+            throw e
+        }
         shot("1-streaming")
 
         // 2. the agent read the file, and now asks before writing it
@@ -409,6 +426,7 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
+        Thread.sleep(800)
         shot("18-recent")
         compose.onNodeWithTag("recent-scrim").performClick()
         compose.waitForIdle()
@@ -418,22 +436,52 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("menu-settings").fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
+        Thread.sleep(800)
         shot("19-menu")
         compose.onNodeWithTag("menu-settings").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
+        Thread.sleep(1_200)
         shot("20-settings")
         compose.onNodeWithTag("settings-back").performClick()
         compose.waitForIdle()
 
-        compose.onNodeWithTag("input").performTextInput("what can you do")
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.endsWith("/models") -> MockResponse().setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(MODELS)
+                    path.endsWith("/chat/completions") -> MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "text/event-stream")
+                        .setBody(
+                            sse(
+                                // Prose, then the command on its own line: that is what the frame's
+                                // answer looks like, and it is what draws the terminal card.
+                                textChunk(
+                                    "Run this in your terminal. freein finds your coding tools and " +
+                                        "connects them to free models.\n\n" +
+                                        "curl -fsSL https://freein-ai.pages.dev/install.sh | sh"
+                                ),
+                            )
+                        )
+                    path.endsWith("/api/state") -> MockResponse().setBody(STATE_JSON)
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        compose.onAllNodesWithText("Install freein")[0].performClick()
+        // The chip fills the composer; sending is what leaves Home for the chat.
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("chat").fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
+        Thread.sleep(2_000)
         shot("21-chat")
     }
 

@@ -62,11 +62,11 @@ fun HomeScreen(
     ) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CircleButton(onClick = { menu = !menu }, tag = "home-menu") {
-                IconMenu(D.ink)
+            IconCircle(onClick = { menu = !menu }, tag = "home-menu") {
+                MenuGlyph(D.ink)
             }
             Spacer(Modifier.weight(1f))
-            Text("freein", color = D.ink, fontSize = D.tWordmark, fontWeight = FontWeight.SemiBold)
+            Wordmark()
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier
@@ -99,18 +99,19 @@ fun HomeScreen(
             Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            MascotIdle()
+            MascotMark()
             Spacer(Modifier.height(D.gapL))
             Text("Hi, $userName", color = D.ink, fontSize = D.tTitle, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(D.gapXs))
-            Text("What can I help with?", color = D.ink2, fontSize = D.tBody)
-            Spacer(Modifier.height(D.gapL))
-            Row(horizontalArrangement = Arrangement.spacedBy(D.gapS)) {
-                Chip("Install freein") { text = "How do I install freein?" }
-                Chip("Fix an error") { text = "Fix an error" }
-            }
+            Text("What can I help with?", color = D.ink2, fontSize = D.tSub)
         }
         Spacer(Modifier.weight(1f))
+        // The frame puts the pair just above the composer, full width, not under the subtitle.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(D.gapS)) {
+            Chip("Install freein", Modifier.weight(1f)) { text = "How do I install freein?" }
+            Chip("Fix an error", Modifier.weight(1f)) { text = "Fix an error" }
+        }
+        Spacer(Modifier.height(12.dp))
         Composer(
             value = text,
             onValueChange = { text = it },
@@ -168,36 +169,23 @@ private fun Composer(value: String, onValueChange: (String) -> Unit, onSend: () 
                 .clickable { onSend() },
             contentAlignment = Alignment.Center,
         ) {
-            Text("↑", color = D.bg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            ArrowUp(D.bg)
         }
     }
 }
 
 @Composable
-private fun Chip(label: String, onClick: () -> Unit) {
+private fun Chip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier
+        modifier
             .height(D.chipH)
             .clip(RoundedCornerShape(D.rChip))
             .border(1.dp, D.border, RoundedCornerShape(D.rChip))
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp),
+            .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = D.ink2, fontSize = D.tLabel)
     }
-}
-
-@Composable
-private fun CircleButton(onClick: () -> Unit, tag: String, content: @Composable () -> Unit) {
-    Box(
-        Modifier
-            .size(D.avatar)
-            .clip(CircleShape)
-            .testTag(tag)
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) { content() }
 }
 
 @Composable
@@ -232,47 +220,7 @@ private fun MenuRow(label: String, onClick: () -> Unit, tag: String = "") {
     ) {
         Text(label, color = D.ink, fontSize = D.tBody)
         Spacer(Modifier.weight(1f))
-        Text("›", color = D.ink3, fontSize = 16.sp)
+        ChevronRight(D.ink3)
     }
 }
 
-@Composable
-private fun MascotIdle() {
-    Box(Modifier.size(D.mascot), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .size(D.mascot)
-                .clip(CircleShape)
-                .background(D.surface)
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Eye()
-            Eye()
-        }
-    }
-}
-
-@Composable
-private fun Eye() {
-    Box(
-        Modifier
-            .width(10.dp)
-            .height(16.dp)
-            .clip(RoundedCornerShape(D.rPill))
-            .background(D.ink)
-    )
-}
-
-@Composable
-private fun IconMenu(color: androidx.compose.ui.graphics.Color) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        repeat(2) {
-            Box(
-                Modifier
-                    .width(16.dp)
-                    .height(1.5.dp)
-                    .background(color)
-            )
-        }
-    }
-}

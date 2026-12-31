@@ -73,17 +73,8 @@ fun InviteScreen(baseUrl: String, onAccepted: (String) -> Unit) {
             .padding(horizontal = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(120.dp))
-        Box(
-            Modifier.size(56.dp).clip(CircleShape).background(D.surface),
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                repeat(2) {
-                    Box(Modifier.size(width = 5.dp, height = 8.dp).clip(RoundedCornerShape(D.rPill)).background(D.ink))
-                }
-            }
-        }
+        Spacer(Modifier.height(96.dp))
+        MascotMark(block = 150.dp, disc = 86.dp)
         Spacer(Modifier.height(D.gapL))
         Text("Enter your invite", color = D.ink, fontSize = D.tH2, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(D.gapXs))
@@ -91,15 +82,15 @@ fun InviteScreen(baseUrl: String, onAccepted: (String) -> Unit) {
         Spacer(Modifier.height(D.gapL))
 
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (i in 0 until 6) {
                     val filled = i < code.length
                     Box(
                         Modifier
-                            .size(width = 48.dp, height = 50.dp)
+                            .size(width = D.inviteCellW, height = D.inviteCellH)
                             .clip(RoundedCornerShape(D.rChip))
                             .background(if (filled) D.surface else D.bg)
-                            .border(1.dp, if (i == code.length) D.ink else D.border, RoundedCornerShape(D.rChip)),
+                            .border(1.dp, if (i == code.length) D.ink else D.border, RoundedCornerShape(D.inviteCellR)),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (filled) {
@@ -117,7 +108,7 @@ fun InviteScreen(baseUrl: String, onAccepted: (String) -> Unit) {
                 },
                 textStyle = TextStyle(color = androidx.compose.ui.graphics.Color.Transparent, fontSize = 1.sp),
                 cursorBrush = SolidColor(androidx.compose.ui.graphics.Color.Transparent),
-                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("invite-code"),
+                modifier = Modifier.fillMaxWidth().height(D.inviteCellH).testTag("invite-code"),
             )
         }
 
@@ -141,7 +132,7 @@ fun InviteScreen(baseUrl: String, onAccepted: (String) -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .height(D.buttonH)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(D.rButton))
                 .background(if (enabled) D.ink else D.surface)
                 .clickable(enabled = enabled) { submit() }
                 .testTag("invite-submit"),

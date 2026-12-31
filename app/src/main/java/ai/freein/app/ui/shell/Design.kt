@@ -15,6 +15,8 @@ object D {
     val surface = Color(0xFF141414)   // cards, composer, code block, settings rows, disabled button, user bubble
     val border = Color(0xFF282828)    // chip and outline-button stroke, sign-out stroke
     val divider = Color(0xFF1D1D1D)   // rules inside the settings card
+    val ring = Color(0xFF232323)      // the mascot's orbit rings
+    val scrim = Color(0x99000000)     // behind the recent chats sheet
     // type
     val ink = Color(0xFFF5F5F2)       // primary
     val ink2 = Color(0xFFA1A19F)      // secondary
@@ -34,25 +36,31 @@ object D {
     val gapXl = 40.dp
 
     // shape
-    val rChip = 10.dp
-    val rField = 14.dp
+    val rChip = 20.dp      // frame chips read ~20 on a 51px chip
+    val rField = 26.dp     // the composer is nearly a pill in the frames
     val rCard = 16.dp
+    val rButton = 28.dp    // Continue and Sign out are pills at 56-58 tall
     val rPill = 999.dp
 
     // type scale (sp; weight in the component)
     val tWordmark = 20.sp
-    val tTitle = 26.sp        // "Hi, Ash"
-    val tH2 = 22.sp          // "Enter your invite", "Settings"
+    val tTitle = 32.sp        // "Hi, Ash"
+    val tH2 = 28.sp          // "Enter your invite", "Settings"
     val tBody = 15.sp        // body and composer
     val tLabel = 13.sp       // chips, buttons
+    val tSub = 17.sp         // Home's "What can I help with?"
     val tCaption = 11.sp     // legal, sponsored, timestamps
 
     // components
-    val buttonH = 48.dp
-    val chipH = 36.dp
+    val buttonH = 56.dp
+    val chipH = 50.dp
     val composerH = 56.dp
     val sendSize = 34.dp
     val rowH = 56.dp
     val avatar = 32.dp
-    val mascot = 128.dp
+    val mascot = 240.dp       // the ringed block, frame 3
+    val mascotDisc = 91.dp    // the white disc inside it
+    val inviteCellH = 68.dp   // frame 2's six boxes
+    val inviteCellW = 46.dp
+    val inviteCellR = 14.dp
 }
