@@ -111,7 +111,8 @@ fun SettingsScreen(
                 .clickable { onSignOut() },
             contentAlignment = Alignment.Center,
         ) { Text("Sign out", color = D.signOutLabel, fontSize = D.tBody) }
-        Spacer(Modifier.height(D.gapL))
+        // The frame leaves 25px under the button; the window already adds the navigation inset.
+        Spacer(Modifier.height(8.dp))
     }
 
     if (modelSheet) {
