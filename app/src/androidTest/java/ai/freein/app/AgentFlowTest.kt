@@ -175,6 +175,38 @@ class AgentFlowTest {
         shot("11-invite-accepted")
     }
 
+    /**
+     * The console in its shell. The page is the live one, not a mock: the point of this screen is
+     * whether the real page loads inside it, so a stub would prove nothing. Two shots: what the
+     * screen looks like the moment the button is tapped, and what it looks like once the page has
+     * had time to load (or the invite gate, if that is what the site shows first).
+     */
+    @Test
+    fun consoleShots() {
+        scenario.close()
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("freein", Context.MODE_PRIVATE)
+            .edit().clear()
+            .putString("baseUrl", server.url("/v1").toString())
+            .putString("invite", "TEST-INVITE")
+            .commit()
+
+        val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+            .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
+            .putExtra(MainActivity.EXTRA_BOT_URL, "https://freein-ai.pages.dev/bot")
+        scenario = ActivityScenario.launch(intent)
+
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("openBot").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("openBot").performClick()
+        Thread.sleep(800)
+        shot("12-bot-tap")
+        Thread.sleep(10_000)
+        shot("13-bot-loaded")
+    }
+
     @After
     fun tearDown() {
         scenario.close()
