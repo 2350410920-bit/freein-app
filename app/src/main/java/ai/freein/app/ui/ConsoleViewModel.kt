@@ -1,6 +1,7 @@
 package ai.freein.app.ui
 
 import ai.freein.app.net.ConsoleClient
+import ai.freein.app.net.Failures
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -76,7 +77,7 @@ class ConsoleViewModel(
                     // An exception with no message is what the screen used to hide behind "the code
                     // was refused"; print the class so a silent failure names itself.
                     println("CONSOLE-SIGNIN-FAILED " + it.javaClass.name + " : " + it.message)
-                    _ui.value = _ui.value.copy(notice = it.message ?: "the code was refused")
+                    _ui.value = _ui.value.copy(notice = Failures.describe(it))
                 }
         }
     }
@@ -102,8 +103,10 @@ class ConsoleViewModel(
                     }
                 }
                 .onFailure { e ->
-                    val msg = e.message ?: "the console is unreachable"
-                    _ui.value = _ui.value.copy(notice = msg, signedIn = _ui.value.signedIn && !msg.contains("404"))
+                    // A 404 is the route not being there, not the session ending; anything else
+                    // leaves the session alone and says what happened.
+                    val gone = (e as? ConsoleClient.HttpFailure)?.status == 404
+                    _ui.value = _ui.value.copy(notice = Failures.describe(e), signedIn = _ui.value.signedIn && !gone)
                 }
         }
     }
@@ -128,7 +131,7 @@ class ConsoleViewModel(
                 }
                 .onFailure { e ->
                     println("CONSOLE-SEND-FAILED " + e.javaClass.name + " : " + e.message)
-                    _ui.value = _ui.value.copy(busy = false, notice = e.message ?: "could not send it")
+                    _ui.value = _ui.value.copy(busy = false, notice = Failures.describe(e))
                 }
         }
     }

@@ -377,6 +377,11 @@ class AgentFlowTest {
     @Test
     fun agentListsReadsAndWritesWithApproval() {
         compose.onNodeWithTag("input").performTextInput("read notes.txt and add bread to my list")
+        // The keyboard is up after typing and covers the send control: without this the tap lands
+        // on the keyboard and the turn never starts.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
+        Thread.sleep(800)
         compose.onNodeWithTag("send").performClick()
 
         // 1. the answer streams in

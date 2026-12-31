@@ -28,6 +28,9 @@ import java.util.concurrent.TimeUnit
  */
 class ConsoleClient(origin: String) {
 
+    /** A refusal the worker answered, with the status kept as a number rather than in the text. */
+    class HttpFailure(val status: Int, message: String) : IOException(message)
+
     private val base = origin.trimEnd('/')
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -45,7 +48,9 @@ class ConsoleClient(origin: String) {
             .post(body.toRequestBody(JSON))
             .build()
         http.newCall(req).execute().use { res ->
-            if (!res.isSuccessful) throw IOException("invite code refused (${res.code})")
+            if (!res.isSuccessful) {
+                throw HttpFailure(res.code, describe(res.body?.string().orEmpty(), res.code))
+            }
             val raw = res.headers("set-cookie").firstOrNull { it.startsWith("bcode=") }
                 ?: throw IOException("the worker accepted the code but sent no cookie")
             cookie = raw.substringBefore(';')
@@ -68,7 +73,7 @@ class ConsoleClient(origin: String) {
             .build()
         http.newCall(req).execute().use { res ->
             val textBody = res.body?.string().orEmpty()
-            if (!res.isSuccessful) throw IOException(describe(textBody, res.code))
+            if (!res.isSuccessful) throw HttpFailure(res.code, describe(textBody, res.code))
             json.parseToJsonElement(textBody).jsonObject
         }
     }
@@ -80,7 +85,7 @@ class ConsoleClient(origin: String) {
         val req = Request.Builder().url(base + path).header("cookie", cookie).get().build()
         http.newCall(req).execute().use { res ->
             val text = res.body?.string().orEmpty()
-            if (!res.isSuccessful) throw IOException(describe(text, res.code))
+            if (!res.isSuccessful) throw HttpFailure(res.code, describe(text, res.code))
             json.parseToJsonElement(text).jsonObject
         }
     }

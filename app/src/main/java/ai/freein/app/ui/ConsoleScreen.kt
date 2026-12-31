@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -197,11 +198,23 @@ fun ConsoleScreen(
 
 @Composable
 private fun LiveSection(card: LiveCard, onDismiss: () -> Unit) {
+    // A counter that only moves when the screen happens to redraw is not a counter. Tick it once a
+    // second for as long as the turn is open, and stop the moment it is done.
+    var ticks by remember(card.id) { mutableStateOf(0) }
+    LaunchedEffect(card.id) {
+        while (!card.done) {
+            delay(1_000)
+            ticks++
+        }
+    }
     Section {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Pill("opencode")
             Pill(card.label())
-            Text("${(System.currentTimeMillis() - card.startedAt) / 1000}s", fontSize = 11.sp, color = Freein.colors.ink2)
+            val elapsed = remember(ticks) {
+                ((System.currentTimeMillis() - card.startedAt) / 1000).coerceAtLeast(0)
+            }
+            Text("${elapsed}s", fontSize = 11.sp, color = Freein.colors.ink2)
             Box(Modifier.weight(1f))
             if (card.done) TextButton(onClick = onDismiss, modifier = Modifier.testTag("dismissLive")) { Text("clear", fontSize = 11.sp) }
         }
@@ -268,4 +281,13 @@ fun statusLabel(status: String): String = when (status) {
     else -> status
 }
 
-fun whenText(iso: String): String = iso.replace("T", " ").removeSuffix("Z").take(16)
+/**
+ * The worker sends ISO-8601 UTC. Shown in the phone's own zone, because a run at 23:30 in Bangkok
+ * was reading "16:30" with nothing on the screen saying UTC. Falls back to the raw text when the
+ * timestamp cannot be parsed, so a bad record shows what it said rather than nothing.
+ */
+fun whenText(iso: String): String = runCatching {
+    java.time.Instant.parse(iso)
+        .atZone(java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+}.getOrElse { iso.replace("T", " ").removeSuffix("Z").take(16) }
