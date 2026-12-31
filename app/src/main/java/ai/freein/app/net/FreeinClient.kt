@@ -93,7 +93,9 @@ class FreeinClient {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
+        // 0 meant a stalled turn hung forever with no way out but killing the app. A stream sends
+        // something every few seconds while it works; two minutes of silence is a dead connection.
+        .readTimeout(120, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 

@@ -78,6 +78,7 @@ class ChatViewModel(
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
     private var approvalDeferred: CompletableDeferred<Boolean>? = null
+    private var runJob: Job? = null
 
     init {
         workspace.seed()
@@ -94,6 +95,8 @@ class ChatViewModel(
 
     /** A new chat: the transcript and the model's memory of it both start empty. Files stay. */
     fun newChat() {
+        runJob?.cancel()
+        runJob = null
         history.clear()
         _state.update {
             it.copy(messages = emptyList(), activity = emptyList(), approval = null, running = false)
@@ -138,9 +141,31 @@ class ChatViewModel(
         approvalDeferred?.complete(allow)
     }
 
+    /** Stop the turn in flight: the person asked for it, and nothing else ends it. */
+    fun stop() {
+        runJob?.cancel()
+        runJob = null
+        approvalDeferred?.cancel()
+        approvalDeferred = null
+        _state.update {
+            it.copy(
+                running = false,
+                approval = null,
+                messages = it.messages + UiMessage(role = "error", text = "Stopped.", error = false),
+            )
+        }
+    }
+
     fun send(text: String) {
         val current = _state.value
-        if (current.running || text.isBlank()) return
+        // Sending during a run used to vanish: the text was dropped and nothing said so. Say it.
+        if (current.running) {
+            _state.update {
+                it.copy(messages = it.messages + UiMessage(role = "error", text = "One answer at a time - stop this one first, then send that.", error = false))
+            }
+            return
+        }
+        if (text.isBlank()) return
         if (current.settings.apiKey.isBlank()) {
             _state.update {
                 it.copy(messages = it.messages + UiMessage(role = "error", text = "Add your freein key in settings first.", error = true))
@@ -151,7 +176,7 @@ class ChatViewModel(
         _state.update {
             it.copy(messages = it.messages + UiMessage(role = "user", text = text), running = true)
         }
-        viewModelScope.launch { runAgent(current.settings) }
+        runJob = viewModelScope.launch { runAgent(current.settings) }
     }
 
     private suspend fun runAgent(settings: AppSettings) {

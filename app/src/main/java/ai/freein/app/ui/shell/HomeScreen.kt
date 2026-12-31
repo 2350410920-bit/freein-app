@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +52,7 @@ fun HomeScreen(
     onOpenRecent: () -> Unit,
     recentTitles: List<String> = emptyList(),
 ) {
-    var text by remember { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(D.bg)) {

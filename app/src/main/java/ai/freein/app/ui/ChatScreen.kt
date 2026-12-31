@@ -60,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +90,7 @@ fun ChatScreen(
     onBack: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
-    var input by remember { mutableStateOf("") }
+    var input by rememberSaveable { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
@@ -167,17 +168,23 @@ fun ChatScreen(
                         .clip(CircleShape)
                         .background(D.ink)
                         .clickable {
-                            val text = input
-                            if (text.isNotBlank()) {
-                                input = ""
-                                vm.send(text)
+                            // While a turn runs this button is the way out of it: there was none.
+                            if (state.running) {
+                                vm.stop()
+                            } else {
+                                val text = input
+                                if (text.isNotBlank()) {
+                                    input = ""
+                                    vm.send(text)
+                                }
                             }
                         }
-                        .testTag("send"),
+                        .testTag(if (state.running) "stop" else "send"),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.running) {
-                        Text("…", color = D.bg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        // A square: stop, not a spinner that does nothing when tapped.
+                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(D.bg))
                     } else {
                         ai.freein.app.ui.shell.ArrowUp(D.bg)
                     }
@@ -700,9 +707,9 @@ private fun SettingsDialog(
     onDismiss: () -> Unit,
     onSave: (AppSettings) -> Unit,
 ) {
-    var baseUrl by remember { mutableStateOf(settings.baseUrl) }
-    var apiKey by remember { mutableStateOf(settings.apiKey) }
-    var model by remember { mutableStateOf(settings.model) }
+    var baseUrl by rememberSaveable { mutableStateOf(settings.baseUrl) }
+    var apiKey by rememberSaveable { mutableStateOf(settings.apiKey) }
+    var model by rememberSaveable { mutableStateOf(settings.model) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Settings") },

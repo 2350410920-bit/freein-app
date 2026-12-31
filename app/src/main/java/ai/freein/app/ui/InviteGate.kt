@@ -84,7 +84,12 @@ fun claim(baseUrl: String, code: String): Claim {
                     val message = Regex("\"error\"\\s*:\\s*\"([^\"]*)\"").find(text)?.groupValues?.get(1)
                     Claim.Rejected(if (message.isNullOrBlank()) "That code is not one of ours." else message)
                 }
-                else -> Claim.Unreachable
+                // A 404 or a 429 is the server answering, not the network failing: saying "check
+                // your connection" when the address is wrong sends people looking in the wrong place.
+                else -> Claim.Rejected(
+                    "The server at ${claimUrl(baseUrl)} answered HTTP ${response.code}. " +
+                        "Check the address in settings."
+                )
             }
         }
     } catch (e: Exception) {

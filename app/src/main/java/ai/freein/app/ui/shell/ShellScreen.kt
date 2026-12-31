@@ -56,7 +56,15 @@ fun ShellScreen(
                 onOpenConsole = onOpenConsole,
                 onOpenSettings = { surface = "settings" },
                 onOpenRecent = { surface = "chat" },
-                recentTitles = emptyList(),
+                // The app keeps one conversation in memory, so Recent lists that one - the first
+                // thing the person asked. An empty list here is why the sheet could never show a row.
+                recentTitles = state.messages
+                    .firstOrNull { it.role == "user" }
+                    ?.text
+                    ?.trim()
+                    ?.take(48)
+                    ?.let { listOf(it) }
+                    ?: emptyList(),
             )
         }
     }
