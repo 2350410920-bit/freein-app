@@ -1,5 +1,7 @@
 package ai.freein.app.ui.shell
 
+import ai.freein.app.ui.PlayfairWordmark
+import ai.freein.app.ui.PoppinsWordmark
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
