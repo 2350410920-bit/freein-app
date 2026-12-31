@@ -85,12 +85,15 @@ fun InviteScreen(baseUrl: String, onAccepted: (String) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (i in 0 until 6) {
                     val filled = i < code.length
+                    // One shape for the clip and the stroke. With two, the clip (a larger radius)
+                    // cut the stroke's corners away and the cells rendered as bare edges.
+                    val cell = RoundedCornerShape(D.inviteCellR)
                     Box(
                         Modifier
                             .size(width = D.inviteCellW, height = D.inviteCellH)
-                            .clip(RoundedCornerShape(D.rChip))
+                            .clip(cell)
                             .background(if (filled) D.surface else D.bg)
-                            .border(1.dp, if (i == code.length) D.ink else D.border, RoundedCornerShape(D.inviteCellR)),
+                            .border(1.dp, if (i == code.length) D.ink else D.border, cell),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (filled) {

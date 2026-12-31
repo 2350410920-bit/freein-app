@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -30,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +48,7 @@ fun SettingsScreen(
     userName: String,
     model: String,
     apiKeySet: Boolean,
+    workspace: String,
     dark: Boolean,
     onModel: (String) -> Unit,
     onApiKey: (String) -> Unit,
@@ -100,6 +103,10 @@ fun SettingsScreen(
             SettingRow("API key", if (apiKeySet) "Saved" else "Create") { keyDialog = true }
             Divider()
             SettingRow("Appearance", if (dark) "Dark" else "Light") { onToggleTheme() }
+            if (workspace.isNotBlank()) {
+                Divider()
+                SettingRow("Workspace", workspace, mono = true) { }
+            }
         }
         Spacer(Modifier.weight(1f))
         Box(
@@ -111,7 +118,8 @@ fun SettingsScreen(
                 .clickable { onSignOut() },
             contentAlignment = Alignment.Center,
         ) { Text("Sign out", color = D.signOutLabel, fontSize = D.tBody) }
-        Spacer(Modifier.height(D.gapL))
+        // The frame leaves 25px under the button; the window already adds the navigation inset.
+        Spacer(Modifier.height(8.dp))
     }
 
     if (modelSheet) {
@@ -184,14 +192,22 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingRow(label: String, value: String, onClick: () -> Unit) {
+private fun SettingRow(label: String, value: String, mono: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(D.rowH).clickable { onClick() }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = D.ink, fontSize = D.tBody)
         Spacer(Modifier.weight(1f))
-        Text(value, color = D.ink2, fontSize = D.tBody)
+        Text(
+            value,
+            color = D.ink2,
+            fontSize = if (mono) 11.sp else D.tBody,
+            fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 210.dp),
+        )
         Spacer(Modifier.width(D.gapXs))
         ChevronRight(D.ink3)
     }

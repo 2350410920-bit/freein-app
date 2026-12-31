@@ -48,7 +48,7 @@ object D {
     val tH2 = 28.sp          // "Enter your invite", "Settings"
     val tBody = 15.sp        // body and composer
     val tLabel = 13.sp       // chips, buttons
-    val tSub = 17.sp         // Home's "What can I help with?"
+    val tSub = 16.sp         // Home's "What can I help with?"
     val tCaption = 11.sp     // legal, sponsored, timestamps
 
     // components
