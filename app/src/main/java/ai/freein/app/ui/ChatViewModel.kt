@@ -106,6 +106,15 @@ class ChatViewModel(
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
+    // Which messages the server already has, by the id the phone gave them. Read back at launch so
+    // a restart does not re-send a conversation the server already holds - the server would treat
+    // each repeat as a duplicate and ignore it, but there is no reason to spend the request.
+    private val synced = mutableSetOf<String>()
+    // When each message was first seen, for the ts the server stores. Kept beside the messages
+    // rather than inside them so the stored shape stays what it is.
+    private val sentAt = mutableMapOf<String, Long>()
+    private var syncJob: Job? = null
+
     private var approvalDeferred: CompletableDeferred<Boolean>? = null
     private var runJob: Job? = null
 
@@ -133,6 +142,7 @@ class ChatViewModel(
                     .map { RecentThread(it.id, it.title) },
             )
         }
+        stored.threads.flatMap { it.messages }.filter { it.synced }.forEach { synced.add(it.id) }
         if (open != null) {
             threadId = open.id
             // The model's own memory of the conversation is rebuilt from what was said, so a
@@ -160,16 +170,21 @@ class ChatViewModel(
                     pendingWrite?.cancel()
                     pendingWrite = null
                     persist(snapshot)
+                    syncPending()
                 } else {
                     pendingWrite?.cancel()
                     pendingWrite = viewModelScope.launch {
                         delay(400)
                         persist(_state.value)
+                        syncPending()
                     }
                 }
             }
         }
         refreshModels()
+        // A conversation written just before the app died is on the phone but may not be on the
+        // server. This is the run that closes that gap.
+        syncPending()
     }
 
     /**
@@ -186,7 +201,10 @@ class ChatViewModel(
                 title = title,
                 updatedAt = System.currentTimeMillis(),
                 messages = s.messages.map {
-                    StoredMessage(id = it.id, turnId = it.turnId, role = it.role, text = it.text, error = it.error, stopped = it.stopped)
+                    StoredMessage(
+                        id = it.id, turnId = it.turnId, role = it.role, text = it.text,
+                        error = it.error, stopped = it.stopped, synced = synced.contains(it.id),
+                    )
                 },
                 activity = s.activity.map {
                     StoredActivity(id = it.id, turnId = it.turnId, tool = it.tool, title = it.title, detail = it.detail, label = it.label, ok = it.ok, pending = it.pending)
@@ -236,6 +254,37 @@ class ChatViewModel(
                 running = false,
                 waiting = false,
             )
+        }
+    }
+
+    /**
+     * Sends whatever the server does not have yet, one message at a time, and stops at the first
+     * refusal: a phone with no connection, or a token the endpoint will not take, must not spend
+     * the rest of the conversation trying. Nothing here is load-bearing for the person - the local
+     * store already has the message before this runs, so a failure costs the copy on the server,
+     * never the conversation on the phone.
+     */
+    private fun syncPending() {
+        val s = _state.value
+        if (s.settings.sessionToken.isBlank()) return
+        val pending = s.messages.filter {
+            it.role != "error" && it.text.isNotBlank() && !synced.contains(it.id)
+        }
+        if (pending.isEmpty()) return
+        if (syncJob?.isActive == true) return
+        // The thread these belong to, taken now: opening another conversation mid-sync must not
+        // file the messages under the thread the person switched to.
+        val thread = threadId
+        syncJob = viewModelScope.launch {
+            for (m in pending) {
+                val ts = sentAt.getOrPut(m.id) { System.currentTimeMillis() / 1000 }
+                val ok = runCatching {
+                    client.appendMemory(s.settings, m.id, thread, m.role, m.text, ts)
+                }.getOrDefault(false)
+                if (!ok) break
+                synced.add(m.id)
+            }
+            persist(_state.value)
         }
     }
 
