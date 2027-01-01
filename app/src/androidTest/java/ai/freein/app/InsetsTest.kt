@@ -3,10 +3,12 @@ package ai.freein.app
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hideKeyboard
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
