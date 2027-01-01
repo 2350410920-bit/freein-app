@@ -510,7 +510,7 @@ private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpen
                     color = textColor,
                     fontSize = 15.sp,
                     lineHeight = 21.sp,
-                    fontFamily = Mali,
+                    fontFamily = Manrope,
                 )
             } else {
                 segments(text).forEach { segment ->
@@ -521,7 +521,7 @@ private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpen
                                 color = textColor,
                                 fontSize = 15.sp,
                                 lineHeight = 21.sp,
-                                fontFamily = Mali,
+                                fontFamily = Manrope,
                             )
                         }
                         is Segment.Command -> CodeCard(segment.code)
@@ -533,7 +533,7 @@ private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpen
                     "Sponsored · This spot is open to sponsors",
                     color = c.ink2,
                     fontSize = 11.sp,
-                    fontFamily = Mali,
+                    fontFamily = Manrope,
                     modifier = Modifier.padding(top = 10.dp).testTag("sponsored"),
                 )
             }
@@ -558,7 +558,7 @@ private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpen
                     color = textColor,
                     fontSize = 15.sp,
                     lineHeight = 21.sp,
-                    fontFamily = Mali,
+                    fontFamily = Manrope,
                 )
             }
         }
