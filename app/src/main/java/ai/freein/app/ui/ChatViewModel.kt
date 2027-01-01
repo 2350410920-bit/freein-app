@@ -221,6 +221,10 @@ class ChatViewModel(
 
     private suspend fun runAgent(settings: AppSettings, retried: Boolean = false) {
         val turnId = UUID.randomUUID().toString()
+        // The last thing a tool said when it failed, so the ceiling can name it rather than repeat
+        // the same failure silently.
+        var lastFailure: String? = null
+        var finished = false
         var step = 0
         try {
             while (step < MAX_STEPS) {
@@ -245,7 +249,10 @@ class ChatViewModel(
                     ),
                 )
 
-                if (calls.isEmpty()) break
+                if (calls.isEmpty()) {
+                    finished = true
+                    break
+                }
 
                 for (call in calls) {
                     val args = parseArgs(call.function.arguments)
@@ -277,7 +284,20 @@ class ChatViewModel(
                     }
 
                     val result = Tools.execute(call.function.name, args, workspace)
-                    history.add(ChatMessage(role = "tool", tool_call_id = call.id, content = result.output))
+                    // A failed tool is information for the model, not the end of the turn. It goes
+                    // back as what was attempted and what came back, in words the model can act on,
+                    // and the loop continues so it can try to fix it.
+                    val feedback = if (result.ok) {
+                        result.output
+                    } else {
+                        buildString {
+                            append("The ").append(call.function.name).append(" tool failed.\n")
+                            append("What was attempted: ").append(detail.lineSequence().first()).append("\n")
+                            append("What came back: ").append(result.output.take(1200))
+                        }
+                    }
+                    if (!result.ok) lastFailure = feedback
+                    history.add(ChatMessage(role = "tool", tool_call_id = call.id, content = feedback))
                     _state.update { s ->
                         s.copy(activity = s.activity.map {
                             if (it.id == itemId) {
@@ -287,25 +307,21 @@ class ChatViewModel(
                             }
                         })
                     }
-                    if (!result.ok) {
-                        _state.update { s ->
-                            s.copy(
-                                messages = s.messages + UiMessage(
-                                    role = "error",
-                                    text = "${call.function.name} failed: ${result.output.take(600)}",
-                                    error = true,
-                                ),
-                                running = false,
-                                turnFailed = true,
-                            )
-                        }
-                        return
-                    }
+                    // The turn does not end here. Only the model finishing, or something it cannot
+                    // act on at all, ends a turn; a tool that failed is something to work around.
                 }
             }
-            if (step >= MAX_STEPS) {
+            if (!finished && step >= MAX_STEPS) {
+                // A ceiling exists so a tool that always fails cannot loop forever. Hitting it is
+                // said in the answer, in words, with what was going wrong - never silence.
+                val why = lastFailure?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() }
+                val text = if (why != null) {
+                    "Stopped after $MAX_STEPS steps without finishing. The last problem was: $why"
+                } else {
+                    "Stopped after $MAX_STEPS steps without finishing."
+                }
                 _state.update {
-                    it.copy(messages = it.messages + UiMessage(role = "error", text = "Stopped after $MAX_STEPS steps.", error = true))
+                    it.copy(messages = it.messages + UiMessage(role = "assistant", turnId = turnId, text = text))
                 }
             }
             _state.update { it.copy(running = false) }
