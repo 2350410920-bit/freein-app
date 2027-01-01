@@ -169,7 +169,11 @@ class ChatViewModel(
             var lastShape = -1
             var pendingWrite: Job? = null
             state.collect { snapshot ->
-                val shape = snapshot.messages.size * 1000 + snapshot.activity.size
+                // A turn finishing is a structural change too: the last bubble's final text is the
+                // thing worth keeping, and without this the debounce could leave the stored answer
+                // as an ellipsis while the screen showed the finished one.
+                val shape = snapshot.messages.size * 1000 + snapshot.activity.size +
+                    (if (snapshot.running || snapshot.waiting) 0 else 1_000_000)
                 val now = System.currentTimeMillis()
                 // A bubble appearing is the moment that must not be lost: it is written at once, so
                 // sending a message and losing the app a moment later still keeps the message. Text

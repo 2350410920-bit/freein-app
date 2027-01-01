@@ -106,6 +106,7 @@ fun RecentChatsSheet(
                         .height(53.dp)
                         .pressFeedback(rowInteraction, pressedScale = 0.99f)
                         .clickable(interactionSource = rowInteraction, indication = null) { onPick(t.id) }
+                        .testTag("recent-row")
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
