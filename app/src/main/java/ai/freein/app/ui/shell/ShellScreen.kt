@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import ai.freein.app.ui.ChatScreen
 import ai.freein.app.ui.ChatViewModel
+import kotlinx.coroutines.launch
 
 /**
  * How this account actually got in. The app has two doors - an invite code and an API key - and the
@@ -40,6 +41,13 @@ fun ShellScreen(
     onSignOut: () -> Unit,
 ) {
     var surface by rememberSaveable { mutableStateOf("home") }
+    // Google sign-in lives here rather than in the settings screen because the claim is a suspend
+    // call that changes the app's own settings, and the person has to see the outcome on the row
+    // they pressed - including which reason a refusal gave.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val googleScope = androidx.compose.runtime.rememberCoroutineScope()
+    var googleBusy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var googleError by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     // Chat and Settings are surfaces of this screen, not activities, so without this a system back
     // press closed the app from the middle of a conversation.
     BackHandler(enabled = surface != "home") { surface = "home" }
@@ -78,6 +86,58 @@ fun ShellScreen(
                 onAskWrite = { on -> vm.updateSettings(state.settings.copy(askWrite = on)) },
                 onAskShell = { on -> vm.updateSettings(state.settings.copy(askShell = on)) },
                 sessionToken = state.settings.sessionToken,
+                googleEmail = state.settings.email,
+                googleAvailable = ai.freein.app.BuildConfig.GOOGLE_SERVER_CLIENT_ID.isNotBlank(),
+                googleBusy = googleBusy,
+                googleError = googleError,
+                onGoogleSignIn = {
+                    if (!googleBusy) {
+                        googleBusy = true
+                        googleError = null
+                        googleScope.launch {
+                            when (val outcome = ai.freein.app.ui.googleIdToken(
+                                context,
+                                ai.freein.app.BuildConfig.GOOGLE_SERVER_CLIENT_ID,
+                            )) {
+                                is ai.freein.app.ui.GoogleOutcome.Token -> {
+                                    // The code goes with the token the first time: the server spends
+                                    // it there and binds it to the Google subject. After that the
+                                    // token alone is enough and no code is spent.
+                                    when (val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        ai.freein.app.ui.claim(
+                                            state.settings.baseUrl,
+                                            state.settings.invite,
+                                            outcome.idToken,
+                                        )
+                                    }) {
+                                        is ai.freein.app.ui.Claim.Ok -> {
+                                            vm.updateSettings(
+                                                state.settings.copy(
+                                                    sessionToken = result.token.ifBlank { state.settings.sessionToken },
+                                                    email = result.email,
+                                                ),
+                                            )
+                                            googleError = if (result.email.isBlank()) {
+                                                // The claim took the token but did not name the account.
+                                                // Saying "signed in" without the email would be a claim
+                                                // the screen cannot back up.
+                                                "freein accepted the sign-in but did not say which account."
+                                            } else {
+                                                null
+                                            }
+                                        }
+                                        is ai.freein.app.ui.Claim.Rejected -> googleError = result.message
+                                        is ai.freein.app.ui.Claim.Unreachable -> googleError = result.message
+                                    }
+                                }
+                                is ai.freein.app.ui.GoogleOutcome.Unavailable -> googleError = outcome.message
+                                is ai.freein.app.ui.GoogleOutcome.Failed -> googleError = outcome.message
+                                ai.freein.app.ui.GoogleOutcome.Cancelled -> Unit
+                            }
+                            googleBusy = false
+                        }
+                    }
+                },
                 // Deleting signs the device out: the token stays valid on the server, so the local
                 // clear is what makes the app stop being signed in.
                 onSignedOut = onSignOut,

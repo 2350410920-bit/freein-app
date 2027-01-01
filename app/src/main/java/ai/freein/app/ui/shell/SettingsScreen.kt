@@ -76,6 +76,11 @@ fun SettingsScreen(
     askShell: Boolean,
     sessionToken: String,
     onSignedOut: () -> Unit,
+    googleAvailable: Boolean,
+    googleEmail: String,
+    googleBusy: Boolean,
+    googleError: String?,
+    onGoogleSignIn: () -> Unit,
     onAutoApprove: (Boolean) -> Unit,
     onAskWrite: (Boolean) -> Unit,
     onAskShell: (Boolean) -> Unit,
@@ -162,6 +167,31 @@ fun SettingsScreen(
                 .clip(RoundedCornerShape(D.rCard))
                 .background(D.surface)
         ) {
+            // The account behind this session. The invite code is still the way in; this is how
+            // freein knows whose conversation it is holding, and the email is the claim's own word
+            // for it. A person who never signs in sees nothing here and loses nothing. A build with
+            // no audience configured does not show the row at all: a control that cannot work is
+            // worse than no control.
+            if (googleAvailable) SettingRow(
+                "Google account",
+                when {
+                    googleEmail.isNotBlank() -> googleEmail
+                    googleBusy -> "Signing in..."
+                    else -> "Not signed in"
+                },
+                tag = "settings-google",
+            ) {
+                if (!googleBusy) onGoogleSignIn()
+            }
+            googleError?.let { message ->
+                Text(
+                    message,
+                    color = D.ink2,
+                    fontSize = D.tLabel,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).testTag("settings-google-error"),
+                )
+            }
+            Divider()
             SettingRow("Model", model, tag = "settings-model") { modelSheet = true }
             Divider()
             // The door this person came through, and the way back in when the session behind it has

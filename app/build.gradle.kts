@@ -16,13 +16,14 @@ android {
         buildConfigField(
             "String",
             "GOOGLE_SERVER_CLIENT_ID",
-            "\"" + ((project.findProperty("freein.googleServerClientId") as String?) ?: "") + "\"",
+            "\"" + ((project.findProperty("freein.googleServerClientId") as String?)
+                ?: "688320787677-399sqs2g621e2t6g5vmi3i6p3v2sesjp.apps.googleusercontent.com") + "\"",
         )
         applicationId = "ai.freein.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 30
-        versionName = "0.1.29"
+        versionCode = 31
+        versionName = "0.1.30"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
     }

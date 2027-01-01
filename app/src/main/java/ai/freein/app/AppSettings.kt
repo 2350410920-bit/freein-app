@@ -17,6 +17,10 @@ data class AppSettings(
     // prompt per file write is a prompt per step of every task, and the work stalls on a phone
     // in a pocket. The two switches underneath are the way back: ask before a file is written,
     // ask before a command runs.
+    // The Google account this session is bound to, as the claim reported it. Empty means no
+    // account: the person came in on a code and has not signed in, which is a normal way to use
+    // the app and not a state to nag about.
+    val email: String = "",
     val autoApprove: Boolean = true,
     val askWrite: Boolean = false,
     val askShell: Boolean = false,
@@ -48,6 +52,7 @@ class SettingsStore(context: Context) {
         invite = prefs.getString(KEY_INVITE, null) ?: "",
         name = prefs.getString(KEY_NAME, null) ?: "",
         sessionToken = prefs.getString(KEY_TOKEN, null) ?: "",
+        email = prefs.getString(KEY_EMAIL, null) ?: "",
         autoApprove = prefs.getBoolean(KEY_AUTO_APPROVE, true),
         askWrite = prefs.getBoolean(KEY_ASK_WRITE, false),
         askShell = prefs.getBoolean(KEY_ASK_SHELL, false),
@@ -61,6 +66,7 @@ class SettingsStore(context: Context) {
             .putString(KEY_INVITE, settings.invite)
             .putString(KEY_NAME, settings.name)
             .putString(KEY_TOKEN, settings.sessionToken)
+            .putString(KEY_EMAIL, settings.email)
             .putBoolean(KEY_AUTO_APPROVE, settings.autoApprove)
             .putBoolean(KEY_ASK_WRITE, settings.askWrite)
             .putBoolean(KEY_ASK_SHELL, settings.askShell)
@@ -74,6 +80,7 @@ class SettingsStore(context: Context) {
         const val KEY_INVITE = "invite"
         const val KEY_NAME = "name"
         const val KEY_TOKEN = "sessionToken"
+        const val KEY_EMAIL = "email"
         const val KEY_AUTO_APPROVE = "autoApprove"
         const val KEY_ASK_WRITE = "askWrite"
         const val KEY_ASK_SHELL = "askShell"
