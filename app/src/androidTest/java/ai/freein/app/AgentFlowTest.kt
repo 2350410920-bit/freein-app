@@ -666,17 +666,29 @@ class AgentFlowTest {
         // never lands, this frame says what the app did instead.
         Thread.sleep(1500)
         shot("34-claim-after-send")
-        // And the turn the server accepted lands on the screen.
+        // And the turn the server accepted lands on the screen and runs to the end: the answer
+        // streams, the agent asks before writing, and the write lands. The transcript is a lazy
+        // list, so each step scrolls to its text before looking for it - asking the composed nodes
+        // only is how this read as "the answer never arrived" while the turn was running fine.
         try {
-            compose.waitUntil(25_000) {
-                compose.onAllNodesWithText("Reading the workspace", substring = true)
-                    .fetchSemanticsNodes().isNotEmpty()
-            }
+            compose.waitUntil(30_000) { scrollToText("Reading the workspace") }
         } catch (e: Throwable) {
             shot("33-claim-no-answer")
             throw e
         }
         shot("31-claimed-chat")
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("approve").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("35-claim-approval")
+        compose.onNodeWithTag("approve").performClick()
+        try {
+            compose.waitUntil(30_000) { scrollToText("Done. notes.txt now has bread") }
+        } catch (e: Throwable) {
+            shot("36-claim-turn-stuck")
+            throw e
+        }
+        shot("37-claim-turn-done")
     }
 
     /**
