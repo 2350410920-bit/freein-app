@@ -148,10 +148,12 @@ class ToolFailureTest {
         // The failed step is still recorded, behind the answer's door.
         compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("turn-activity"))
         compose.onAllNodesWithTag("turn-activity").onLast().performClick()
+        // The mark lives inside the card's merged clickable subtree, so it is only visible in the
+        // unmerged tree.
         compose.waitUntil(15_000) {
-            compose.onAllNodesWithTag("tool-failed").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("tool-failed", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("tool-failed").assertIsDisplayed()
+        compose.onAllNodesWithTag("tool-failed", useUnmergedTree = true)[0].assertIsDisplayed()
         shot("84-failed-step")
     }
 
