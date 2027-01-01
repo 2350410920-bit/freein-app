@@ -93,9 +93,15 @@ private data class FunctionDelta(val name: String? = null, val arguments: String
  */
 class FreeinClient {
 
+    // encodeDefaults matters here, and it is not a style choice. `ToolDef.type` is declared with
+    // the default "function", and kotlinx.serialization leaves a property that holds its default out
+    // of the JSON unless this is on - so every tool went out as {"function":{...}} with no
+    // discriminator, and the gateway rejected the whole request with "Invalid discriminator value.
+    // Expected 'function' | 'custom'". A default that carries meaning has to be on the wire.
     private val json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
+        encodeDefaults = true
     }
 
     // One client for the whole app: it carries the invite session's cookie, so the claim and the
@@ -115,24 +121,37 @@ class FreeinClient {
         }
     }
 
+    /**
+     * The body of a chat request, built in one place so it can be read back and checked. The shape
+     * is the OpenAI one, which is what the endpoint parses: tools are
+     * `{"type":"function","function":{"name","description","parameters"}}` and tool_choice is
+     * "auto". Anything Anthropic-shaped here (input_schema, a bare tool object) is refused by the
+     * gateway before a model sees it.
+     */
+    internal fun chatPayload(
+        settings: AppSettings,
+        messages: List<ChatMessage>,
+        tools: List<ToolDef>,
+    ): String = buildJsonObject {
+        put("model", settings.model)
+        put("stream", true)
+        putJsonArray("messages") {
+            for (message in messages) add(json.encodeToJsonElement(ChatMessage.serializer(), message))
+        }
+        if (tools.isNotEmpty()) {
+            putJsonArray("tools") {
+                for (tool in tools) add(json.encodeToJsonElement(ToolDef.serializer(), tool))
+            }
+            put("tool_choice", "auto")
+        }
+    }.toString()
+
     fun stream(
         settings: AppSettings,
         messages: List<ChatMessage>,
         tools: List<ToolDef>,
     ): Flow<StreamEvent> = flow {
-        val payload = buildJsonObject {
-            put("model", settings.model)
-            put("stream", true)
-            putJsonArray("messages") {
-                for (message in messages) add(json.encodeToJsonElement(ChatMessage.serializer(), message))
-            }
-            if (tools.isNotEmpty()) {
-                putJsonArray("tools") {
-                    for (tool in tools) add(json.encodeToJsonElement(ToolDef.serializer(), tool))
-                }
-                put("tool_choice", "auto")
-            }
-        }.toString()
+        val payload = chatPayload(settings, messages, tools)
 
         val request = Request.Builder()
             .url(endpoint(settings.baseUrl, "chat/completions"))
