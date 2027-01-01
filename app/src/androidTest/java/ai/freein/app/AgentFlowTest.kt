@@ -647,23 +647,32 @@ class AgentFlowTest {
         compose.onNodeWithTag("input").performTextInput("say hello")
         compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
-        compose.waitUntil(25_000) {
-            compose.onAllNodesWithText("Reading the workspace", substring = true).fetchSemanticsNodes().isNotEmpty() ||
-                compose.onAllNodesWithText("hello", substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
-        shot("31-claimed-chat")
-        // And the request that produced that answer carried the token, not the code.
+        // Read the request before waiting on the screen: a wrong credential then reports itself as a
+        // wrong credential, instead of as a screen that stayed empty.
         var sawChat = false
         var auth: String? = null
-        repeat(40) {
-            val r = server.takeRequest(1, java.util.concurrent.TimeUnit.MILLISECONDS) ?: return@repeat
+        val until = System.currentTimeMillis() + 20_000
+        while (System.currentTimeMillis() < until) {
+            val r = server.takeRequest(1, java.util.concurrent.TimeUnit.SECONDS) ?: continue
             if (r.path.orEmpty().endsWith("/chat/completions")) {
                 sawChat = true
                 auth = r.getHeader("Authorization")
+                break
             }
         }
         assertTrue("no chat request was recorded", sawChat)
         assertTrue("the chat sent '${auth}' instead of the minted token", auth == "Bearer fi_s_testtoken")
+        // And the turn the server accepted lands on the screen.
+        try {
+            compose.waitUntil(25_000) {
+                compose.onAllNodesWithText("Reading the workspace", substring = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (e: Throwable) {
+            shot("33-claim-no-answer")
+            throw e
+        }
+        shot("31-claimed-chat")
     }
 
     /**
