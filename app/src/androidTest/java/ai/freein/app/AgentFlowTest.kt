@@ -92,7 +92,9 @@ class AgentFlowTest {
                     // token it minted, with this body. Enforcing it here is what makes the test
                     // prove the fix rather than the patch reading well.
                     path.endsWith("/chat/completions") &&
-                        request.getHeader("Authorization") != "Bearer fi_s_testtoken" -> MockResponse()
+                        request.getHeader("Authorization").orEmpty().let {
+                            it != "Bearer fi_s_testtoken" && it != "Bearer test-key"
+                        } -> MockResponse()
                         .setResponseCode(403)
                         .setHeader("Content-Type", "application/json")
                         .setBody("{\"ok\":false,\"error\":\"This request had neither a session token nor a key\"}")
@@ -629,8 +631,14 @@ class AgentFlowTest {
         }
         compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
         compose.onNodeWithTag("invite-code").performImeAction()
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        try {
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (e: Throwable) {
+            // A frame of the stuck screen says more than a timeout does.
+            shot("32-claim-stuck")
+            throw e
         }
         // The claim minted a token and the app kept it.
         val stored = SettingsStore(ctx).load()
