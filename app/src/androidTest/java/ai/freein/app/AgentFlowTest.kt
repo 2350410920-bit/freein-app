@@ -83,6 +83,9 @@ class AgentFlowTest {
     @Before
     fun setUp() {
         clearStoredChats()
+        // The server holds nothing unless the test that needs it says otherwise, so a test that
+        // runs after that one still sees an empty server.
+        serverHasThread.set(false)
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -422,6 +425,8 @@ class AgentFlowTest {
         // The row has to open that conversation, not just name it. Nothing is on the screen behind
         // the sheet, so the one match is the row itself.
         compose.onAllNodesWithText("read notes.txt and add bread", substring = true).onFirst().performClick()
+        Thread.sleep(1200)
+        shot("85b-after-row-tap")
         compose.waitUntil(20_000) { scrollToText("Done. notes.txt now has bread") }
         assertTrue(
             "the reopened conversation does not have the question in it",
