@@ -241,6 +241,11 @@ fun ChatScreen(
                 // and a sponsor line under a failure reads as if the ad caused it.
                 val lastAnswerIndex = state.messages.indexOfLast { it.role == "assistant" }
                 val turnFinished = !state.running && !state.waiting && !state.turnFailed
+                // A sponsor line is one per finished turn at most, and none at all in a short
+                // conversation: two questions is the floor. Before this it was drawn under every
+                // assistant bubble, so a turn that said "let me look" before answering carried two
+                // of them, which reads as more advertising than conversation.
+                val adsAllowed = state.messages.count { it.role == "user" } >= 2
                 itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
                     // Is this the last bubble of its turn? The door hangs there and nowhere else.
                     val isTurnTail = state.messages.drop(index + 1)
@@ -249,6 +254,8 @@ fun ChatScreen(
                         !message.error &&
                         !message.stopped &&
                         message.text.isNotBlank() &&
+                        isTurnTail &&
+                        adsAllowed &&
                         (index != lastAnswerIndex || turnFinished)
                     MessageBubble(
                         message,
