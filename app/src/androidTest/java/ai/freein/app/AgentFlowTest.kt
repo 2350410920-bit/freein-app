@@ -625,7 +625,13 @@ class AgentFlowTest {
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
-        // No display name: the avatar has to be the mascot's face, not an empty ring.
+        // No display name: the avatar has to be the mascot's face, not an empty ring. This asserts
+        // it rather than leaving it to the frame: a 0x0 canvas renders nothing and no green run
+        // would have said so.
+        assertTrue(
+            "the avatar drew no face for an account with no name",
+            compose.onAllNodesWithTag("home-avatar-face").fetchSemanticsNodes().isNotEmpty(),
+        )
         shot("27-home-no-name")
         compose.onNodeWithTag("input").performTextInput("say hello")
         compose.hideKeyboard()

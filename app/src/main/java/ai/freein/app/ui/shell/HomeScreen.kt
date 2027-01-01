@@ -153,7 +153,11 @@ fun HomeScreen(
                 // mascot's face instead of an empty ring: a stroked circle with nothing in it reads
                 // as a control that failed to load.
                 if (userName.isBlank()) {
-                    MascotFace(size = 20.dp, mood = Mood.Idle)
+                    MascotFace(
+                        size = 20.dp,
+                        mood = Mood.Idle,
+                        modifier = Modifier.testTag("home-avatar-face"),
+                    )
                 } else {
                     Text(
                         userName.take(1).uppercase(),
