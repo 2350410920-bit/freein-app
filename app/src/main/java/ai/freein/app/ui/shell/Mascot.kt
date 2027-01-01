@@ -32,17 +32,12 @@ import kotlin.math.sin
 fun MascotMark(
     block: Dp = D.mascot,
     disc: Dp = D.mascotDisc,
-    discColor: Color = Color.White,
-    eyeColor: Color = D.bg,
     rings: Boolean = true,
     mood: Mood = Mood.Idle,
-    eyeDx: Float = 0f,
-    eyeDy: Float = 0f,
     scale: Float = 1f,
     modifier: Modifier = Modifier,
 ) {
     val motion = animationsAllowed()
-    val blink by rememberBlink(motion)
     val float by rememberFloat(motion)
     val orbit by rememberOrbit(motion)
     Box(
@@ -67,14 +62,13 @@ fun MascotMark(
                 dot(-0.26f * side, -0.17f * side, 2.dp.toPx(), D.ink3)
             }
         }
-        MascotFace(
+        // The face animates on the shell: breathing, a glance and a blink come from the pose, and
+        // the same reduced-motion gate that stops the rings stops them.
+        MochiAnimated(
             size = disc,
-            mood = mood,
-            eyeDx = eyeDx,
-            eyeDy = eyeDy,
-            blinking = blink,
-            disc = discColor,
-            ink = eyeColor,
+            state = mood.toMochiState(),
+            motionEnabled = motion,
+            showOutline = false,
             modifier = Modifier.size(disc).graphicsLayer(scaleX = scale, scaleY = scale),
         )
     }

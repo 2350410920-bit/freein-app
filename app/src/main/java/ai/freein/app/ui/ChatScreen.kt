@@ -147,10 +147,9 @@ fun ChatScreen(
                 ai.freein.app.ui.shell.MascotMark(
                     block = 30.dp,
                     disc = 28.dp,
-                    discColor = D.ink,
-                    eyeColor = D.bg,
                     rings = false,
-                    eyeDx = if (waitingForFirstToken) chatLookX else 0f,
+                    // The glance while a turn is starting is the pose's now, not the caller's.
+                    mood = if (waitingForFirstToken) ai.freein.app.ui.shell.Mood.Idle else ai.freein.app.ui.shell.Mood.Idle,
                 )
                 Spacer(Modifier.weight(1f))
                 ai.freein.app.ui.shell.IconCircle(

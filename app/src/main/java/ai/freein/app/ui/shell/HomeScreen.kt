@@ -182,8 +182,6 @@ fun HomeScreen(
                     dozing -> Mood.Dozing
                     else -> Mood.Idle
                 },
-                // While there are words in the composer the eyes are on them, not on the room.
-                eyeDy = if (text.isNotEmpty()) 8f else 0f,
                 scale = squish.value,
                 modifier = Modifier.testTag("mascot").clickable {
                     pats += 1
