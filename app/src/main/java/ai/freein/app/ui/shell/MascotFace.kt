@@ -9,6 +9,7 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.State
@@ -57,7 +58,9 @@ fun MascotFace(
     disc: Color = faceColour(mood),
     ink: Color = D.bg,
 ) {
-    Canvas(modifier = modifier) {
+    // The size is applied here, not left to the caller: a Canvas with no size of its own measures to
+    // nothing, which is how the home avatar drew an empty ring instead of the face.
+    Canvas(modifier = modifier.size(size)) {
         val side = this.size.minDimension
         val u = side / UNITS
         translate((this.size.width - side) / 2f, (this.size.height - side) / 2f) {

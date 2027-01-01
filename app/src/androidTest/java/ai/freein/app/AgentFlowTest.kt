@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
@@ -227,9 +228,15 @@ class AgentFlowTest {
     @After
     fun tearDown() {
         holdChat.set(false)
-        // A test that never reached its launch has no scenario, and closing one that does not
-        // exist must not turn into a second failure on top of the first.
-        if (::scenario.isInitialized) scenario.close()
+        // close() returns before the window is gone in practice, and the next test's launch then
+        // races the outgoing activity: two MainActivity instances in one process, and the compose
+        // rule binds to the dead one ("No compose hierarchies found in the app").
+        try {
+            if (::scenario.isInitialized) scenario.close()
+            Thread.sleep(300)
+        } catch (e: Throwable) {
+            println("teardown: settle after close gave up: " + e.message)
+        }
         // A test that held a response open can leave the server with a socket still sleeping; a
         // failed shutdown there says nothing about the app and must not fail the run.
         try {
@@ -576,6 +583,39 @@ class AgentFlowTest {
     }
 
     /**
+     * The refusal has to be readable with the keyboard up. It used to live inside the scrolling
+     * column, so on a short screen it wrapped under the Continue button and the second half of the
+     * sentence was off the bottom - an error the person cannot read is the same as no error.
+     */
+    @Test
+    fun theErrorIsReadableWithTheKeyboardUp() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "") }
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = ActivityScenario.launch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
+        // The keyboard stays up: that is the state the sentence used to be clipped in.
+        compose.onNodeWithTag("invite-code").performImeAction()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
+        }
+        Thread.sleep(400)
+        shot("38-error-keyboard")
+        compose.onNodeWithTag("invite-error")
+            .assertTextContains("That code is not one of ours.", substring = true)
+        val err = compose.onNodeWithTag("invite-error").getBoundsInRoot()
+        val root = compose.onRoot().getBoundsInRoot()
+        val button = compose.onNodeWithTag("invite-submit").getBoundsInRoot()
+        assertTrue("the error runs past the bottom of the screen", err.bottom <= root.bottom)
+        assertTrue("the error runs past the right edge of the screen", err.right <= root.right)
+        assertTrue("the error overlaps the Continue button", err.bottom <= button.top)
+    }
+
+    /**
      * A refusal has to arrive as one sentence a person can act on, and an expired invite session has
      * to be renewed once before anything is said at all. The endpoint answers 403 with its own JSON,
      * which is exactly the shape that used to land on the screen verbatim.
@@ -591,7 +631,16 @@ class AgentFlowTest {
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
-        // No display name: the avatar has to be the mascot's face, not an empty ring.
+        // No display name: the avatar has to be the mascot's face, not an empty ring. This asserts
+        // it rather than leaving it to the frame: a 0x0 canvas renders nothing and no green run
+        // would have said so.
+        // The unmerged tree: the avatar is a clickable Box, which merges its children's semantics,
+        // so the face's tag is not visible from the merged tree at all.
+        assertTrue(
+            "the avatar drew no face for an account with no name",
+            compose.onAllNodesWithTag("home-avatar-face", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
         shot("27-home-no-name")
         compose.onNodeWithTag("input").performTextInput("say hello")
         compose.hideKeyboard()

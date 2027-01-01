@@ -50,7 +50,10 @@ sealed interface Claim {
     /** The code is good. [name] is what the server calls the account, or empty if it did not say. */
     data class Ok(val token: String = "", val name: String = "") : Claim
     data class Rejected(val message: String) : Claim
-    data object Unreachable : Claim
+    /** No answer, or an answer that is not about the code. The sentence says which. */
+    data class Unreachable(
+        val message: String = "Could not reach freein. Check your connection and try again.",
+    ) : Claim
 }
 
 /** The claim endpoint lives beside the API: /v1 is the API prefix, the app pages sit at the root. */
@@ -82,11 +85,21 @@ fun claim(baseUrl: String, code: String): Claim {
                     val message = Regex("\"error\"\\s*:\\s*\"([^\"]*)\"").find(text)?.groupValues?.get(1)
                     Claim.Rejected(if (message.isNullOrBlank()) "That code is not one of ours." else message)
                 }
-                else -> Claim.Unreachable
+                // A host that answers, but not with a claim, is not a broken connection: saying
+                // "check your connection" for a 404 sends the person to look at the wrong thing.
+                response.code == 404 ->
+                    Claim.Unreachable("This address does not serve the invite check. Check the endpoint in Settings.")
+                response.code == 429 ->
+                    Claim.Unreachable("freein is taking too many attempts from this phone. Wait a minute and try again.")
+                response.code in 500..599 ->
+                    Claim.Unreachable("freein had a problem on its side. Try again in a moment.")
+                else -> Claim.Unreachable()
             }
         }
     } catch (e: Exception) {
-        Claim.Unreachable
+        // The class, not an instance: `Claim.Unreachable` here is the companion-less data class and
+        // does not compile as a value.
+        Claim.Unreachable()
     }
 }
 

@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,7 +71,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     recentTitles: List<String> = emptyList(),
 ) {
-    var text by remember { mutableStateOf("") }
+    // The composer's text survives a rotation: it is the only copy of what was typed.
+    var text by rememberSaveable { mutableStateOf("") }
     var sheet by remember { mutableStateOf(false) }
     // "Start a chat" closes the sheet and puts the cursor where the typing goes, so the button does
     // what it says instead of leaving the person to find the field themselves.
@@ -151,7 +153,11 @@ fun HomeScreen(
                 // mascot's face instead of an empty ring: a stroked circle with nothing in it reads
                 // as a control that failed to load.
                 if (userName.isBlank()) {
-                    MascotFace(size = 20.dp, mood = Mood.Idle)
+                    MascotFace(
+                        size = 20.dp,
+                        mood = Mood.Idle,
+                        modifier = Modifier.testTag("home-avatar-face"),
+                    )
                 } else {
                     Text(
                         userName.take(1).uppercase(),

@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,7 +71,8 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun InviteScreen(baseUrl: String, onAccepted: (code: String, token: String, name: String) -> Unit) {
-    var code by remember { mutableStateOf("") }
+    // The code someone is halfway through typing survives a rotation.
+    var code by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -128,7 +130,7 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, token: String, name
             when (result) {
                 is Claim.Ok -> onAccepted(code, result.token, result.name)
                 is Claim.Rejected -> error = result.message
-                is Claim.Unreachable -> error = "Could not reach freein. Check your connection and try again."
+                is Claim.Unreachable -> error = result.message
             }
         }
     }
@@ -230,19 +232,24 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, token: String, name
                 Text("Paste code", color = D.ink2, fontSize = D.tLabel)
             }
 
-            error?.let {
-                Spacer(Modifier.height(D.gapM))
-                Text(
-                    it,
-                    color = D.ink,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .border(1.dp, D.border, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                        .testTag("invite-error"),
-                )
-            }
+            Spacer(Modifier.height(D.gapM))
+        }
+
+        // The refusal sits above the button, outside the scrolling part: inside it, the sentence ran
+        // under the button and off the bottom of the screen whenever the keyboard was up, so the one
+        // thing a person needs to read was the one thing they could not see.
+        error?.let {
+            Text(
+                it,
+                color = D.ink,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, D.border, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .testTag("invite-error"),
+            )
             Spacer(Modifier.height(D.gapM))
         }
 
