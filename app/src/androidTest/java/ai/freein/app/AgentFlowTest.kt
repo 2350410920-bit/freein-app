@@ -175,6 +175,42 @@ class AgentFlowTest {
         shot("7-empty-keyboard")
     }
 
+    /**
+     * A chat with nothing in it is an empty page, not the home screen drawn inside the chat screen.
+     * Ash tapped the new-chat button, got the home hero - mascot, greeting bubble, both starter
+     * cards - under the chat's own top bar, and read it as a duplicated screen. The starters belong
+     * on home, where the person already is, so this asserts that none of home's copy is in the chat
+     * and shoots what is there instead.
+     */
+    @Test
+    fun anEmptyChatIsNotTheHomeScreen() {
+        // The route that leaves an empty transcript: get into the chat, then ask for a new one.
+        compose.onNodeWithTag("input").performTextInput("hello")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("newChat").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("newChat").performClick()
+        Thread.sleep(800)
+
+        for (home in listOf(
+            "What can I help you with today?",
+            "Install freein",
+            "Fix an error",
+            "Hi, I'm In. Tap something to start.",
+        )) {
+            assertEquals(
+                "home copy found on an empty chat: $home",
+                0,
+                compose.onAllNodesWithText(home, substring = true).fetchSemanticsNodes().size,
+            )
+        }
+        // The composer is the screen, so it has to be there.
+        assertTrue(compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty())
+        shot("53-chat-empty")
+    }
+
     /** The invite code is the door: a wrong code stops at the door, a good one opens it. */
     @Test
     fun inviteGate() {

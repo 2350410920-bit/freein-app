@@ -226,7 +226,11 @@ fun ChatScreen(
                 )
             }
             if (state.messages.isEmpty()) {
-                EmptyState(onStarter = { input = it }, modifier = Modifier.weight(1f))
+                // A chat with nothing in it is an empty page and its composer. This used to draw the
+                // home hero - the mascot, the greeting bubble and the two starter cards - so a new
+                // chat was the home screen inside the chat screen. The starters live on home, where
+                // the person already is; repeating them here is what Ash saw as two screens.
+                Spacer(Modifier.weight(1f))
             } else {
             LazyColumn(
                 state = listState,
@@ -292,78 +296,6 @@ fun ChatScreen(
     }
 }
 
-@Composable
-private fun EmptyState(onStarter: (String) -> Unit, modifier: Modifier = Modifier) {
-    val c = Freein.colors
-    Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // The cards keep their height - they are the only thing to tap - so the mascot gets
-        // whatever is left over, measured rather than guessed. Landscape and the keyboard
-        // both take about half the screen; in those the bubble goes, then the mascot, and
-        // the headline shrinks. Nothing is ever cut off at the top.
-        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            val slot = maxHeight
-            val roomy = slot >= 300.dp
-            val showBubble = slot >= 240.dp
-            val headlineSize = when {
-                slot >= 460.dp -> 22.sp
-                slot >= 300.dp -> 20.sp
-                else -> 17.sp
-            }
-            val gapTop = if (roomy) 20.dp else 6.dp
-            val gapHead = if (roomy) 18.dp else 6.dp
-            val reserve = (if (showBubble) 42.dp else 0.dp) +
-                (if (slot >= 460.dp) 64.dp else 44.dp) + gapTop + gapHead
-            val mascot = (slot - reserve).coerceIn(0.dp, 160.dp)
-            // Landscape on a phone leaves under 20dp between the bar and the cards. A line of
-            // the headline needs more than that, and half a line reads as a bug, so below
-            // 48dp the cards are the whole empty state.
-            if (slot >= 48.dp) Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (showBubble) {
-                    Text(
-                        "Hi, I'm In. Tap something to start.",
-                        fontSize = 13.sp,
-                        color = c.ink,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .border(1.dp, c.line2, RoundedCornerShape(50))
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
-                    )
-                }
-                if (mascot >= 40.dp) {
-                    // The same character as everywhere else. There used to be a second face here,
-                    // a blob with an antenna drawn from the web page's path, which made the app
-                    // hold two mascots at once.
-                    ai.freein.app.ui.shell.MascotFace(
-                        size = mascot,
-                        modifier = Modifier.padding(top = gapTop),
-                    )
-                }
-                Text(
-                    "What can I help you with today?",
-                    fontSize = headlineSize,
-                    lineHeight = headlineSize * 1.18f,
-                    fontWeight = FontWeight.Bold,
-                    color = c.ink,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth(0.9f)
-                        .padding(top = if (mascot >= 40.dp) gapHead else gapTop),
-                )
-            }
-        }
-        Starter(">_", "Install freein", "One command in the terminal",
-            "How do I install freein?", onStarter, Modifier.padding(top = 6.dp))
-        Starter("{ }", "Fix an error", "Paste the error message",
-            "Fix this error: ", onStarter, Modifier.padding(top = 12.dp).padding(bottom = 10.dp))
-    }
-}
 
 /**
  * The dot grid the artboard puts behind the empty state: one row and column of dots every
@@ -388,40 +320,6 @@ private fun DotGrid(modifier: Modifier = Modifier) {
 }
 
 
-@Composable
-private fun Starter(
-    mark: String,
-    title: String,
-    sub: String,
-    prompt: String,
-    onStarter: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val c = Freein.colors
-    val shape = RoundedCornerShape(15.dp)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .border(1.dp, c.line, shape)
-            .clickable { onStarter(prompt) }
-            .padding(horizontal = 15.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Text(
-            mark,
-            fontFamily = PlexMono,
-            fontSize = 12.sp,
-            color = c.ink2,
-            modifier = Modifier.width(26.dp).padding(top = 2.dp),
-            maxLines = 1,
-            softWrap = false,
-        )
-        Column(modifier = Modifier.padding(start = 10.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.ink)
-            Text(sub, fontSize = 12.sp, color = c.ink2, modifier = Modifier.padding(top = 3.dp))
-        }
-    }
-}
 
 @Composable
 private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpenSettings: () -> Unit = {}) {
