@@ -133,36 +133,44 @@ class AnswerLookTest {
         compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
 
-        // 1. The call is on screen as a line with the model's own heading on it, and the output is
-        //    not: a collapsed line is the whole point.
+        // 1. Nothing about the agent's work is in the conversation: the chat is the answer.
         compose.waitUntil(30_000) {
             runCatching {
-                compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("activity-read_file"))
-                compose.onAllNodesWithTag("activity-read_file").fetchSemanticsNodes().isNotEmpty()
+                compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("answer"))
+                compose.onAllNodesWithTag("answer").fetchSemanticsNodes().isNotEmpty()
             }.getOrDefault(false)
         }
+        compose.waitForIdle()
+        Thread.sleep(400)
         assertTrue(
-            "the model's own heading should be the line, not the app's title",
+            "agent activity must not be in the conversation at all",
+            compose.onAllNodesWithTag("activity-read_file").fetchSemanticsNodes().isEmpty(),
+        )
+        shot("70-turn-closed")
+
+        // 2. One small line under the answer opens this turn's steps, at reading size.
+        compose.waitUntil(15_000) {
+            runCatching {
+                compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("turn-activity"))
+                compose.onAllNodesWithTag("turn-activity").fetchSemanticsNodes().isNotEmpty()
+            }.getOrDefault(false)
+        }
+        compose.onNodeWithTag("turn-activity").performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag("activity-read_file").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        Thread.sleep(600)
+        assertTrue(
+            "the model's own heading should be on the opened step, not the app's title",
             compose.onAllNodesWithText(modelLabel, substring = true).fetchSemanticsNodes().isNotEmpty(),
         )
         assertTrue(
-            "a collapsed line must not show the tool output",
-            compose.onAllNodesWithTag("tool-detail", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+            "the opened step has to show its output",
+            compose.onAllNodesWithTag("tool-detail", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
         )
-        shot("70-tool-collapsed")
-
-        // 2. Tapping it opens the output.
-        compose.onNodeWithTag("activity-read_file").performClick()
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("tool-detail", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-        }
-        // The semantics tree changes a frame before the surface does, and a screenshot taken in the
-        // same breath catches the old one: the first attempt at this frame showed the row still
-        // collapsed. Settle, then shoot.
-        compose.waitForIdle()
-        Thread.sleep(600)
-        shot("71-tool-expanded")
-        compose.onNodeWithTag("activity-read_file").performClick()
+        shot("71-turn-open")
+        compose.onNodeWithTag("turn-activity").performClick()
 
         // 3. The answer: bold without asterisks, a wide table as rows, the command as a card.
         compose.waitUntil(30_000) {
@@ -203,15 +211,20 @@ class AnswerLookTest {
                 "notes.txt",
             ).readText().contains("- bread"),
         )
-        // The activity list is lazy too: scroll to the write's line before looking for it, or it is
-        // simply not composed yet and reads as a missing line.
+        // The write ran by itself too, and it is in the same turn's door.
         compose.waitUntil(15_000) {
             runCatching {
-                compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("activity-write_file"))
-                compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty()
+                compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("turn-activity"))
+                compose.onAllNodesWithTag("turn-activity").fetchSemanticsNodes().isNotEmpty()
             }.getOrDefault(false)
         }
-        shot("74-write-line")
+        // Open it once, outside the retry: a click inside the loop toggles the door shut again on
+        // every failed attempt.
+        compose.onNodeWithTag("turn-activity").performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("74-write-step")
 
         compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("code-block"))
         Thread.sleep(400)

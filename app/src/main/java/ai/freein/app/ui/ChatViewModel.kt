@@ -35,6 +35,9 @@ import java.util.UUID
 
 data class UiMessage(
     val id: String = UUID.randomUUID().toString(),
+    // The turn this bubble belongs to. Every step of one turn shares it, so the activity behind an
+    // answer is exactly the calls that produced that answer.
+    val turnId: String = "",
     val role: String,
     val text: String,
     val error: Boolean = false,
@@ -44,6 +47,9 @@ data class UiMessage(
 
 data class ActivityItem(
     val id: String = UUID.randomUUID().toString(),
+    // The turn this call belongs to. Activity is no longer a section of the conversation: it hangs
+    // off the answer that turn produced, and only that answer's own calls are behind its door.
+    val turnId: String = "",
     val tool: String,
     val title: String,
     val detail: String,
@@ -214,12 +220,13 @@ class ChatViewModel(
     }
 
     private suspend fun runAgent(settings: AppSettings, retried: Boolean = false) {
+        val turnId = UUID.randomUUID().toString()
         var step = 0
         try {
             while (step < MAX_STEPS) {
                 step++
                 val assistantId = UUID.randomUUID().toString()
-                _state.update { it.copy(messages = it.messages + UiMessage(id = assistantId, role = "assistant", text = "")) }
+                _state.update { it.copy(messages = it.messages + UiMessage(id = assistantId, turnId = turnId, role = "assistant", text = "")) }
                 val buffer = StringBuilder()
                 val calls = mutableListOf<ToolCall>()
 
@@ -247,7 +254,7 @@ class ChatViewModel(
                     val title = titleFor(call.function.name, args)
                     val detail = detailFor(call.function.name, args, diff)
                     _state.update { s ->
-                        s.copy(activity = s.activity + ActivityItem(id = itemId, tool = call.function.name, title = title, detail = detail, label = call.freein_label, pending = true))
+                        s.copy(activity = s.activity + ActivityItem(id = itemId, turnId = turnId, tool = call.function.name, title = title, detail = detail, label = call.freein_label, pending = true))
                     }
 
                     // The gate is the setting's, not the tool's: by default a step runs, and the

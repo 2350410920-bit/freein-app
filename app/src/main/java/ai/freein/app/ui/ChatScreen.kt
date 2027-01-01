@@ -249,6 +249,9 @@ fun ChatScreen(
                         (index != lastAnswerIndex || turnFinished)
                     MessageBubble(
                         message,
+                        // The calls this answer came from, shown only if someone opens them.
+                        activity = if (message.turnId.isBlank()) emptyList()
+                        else state.activity.filter { it.turnId == message.turnId },
                         sponsored = finishedAnswer,
                         // Only the answer that is still arriving is drawn as it grows; everything
                         // above it is finished text and formats normally.
@@ -266,21 +269,9 @@ fun ChatScreen(
                         )
                     }
                 }
-                if (state.activity.isNotEmpty()) {
-                    item {
-                        Text(
-                            "Agent activity",
-                            fontSize = if (state.running) 13.sp else 11.sp,
-                            color = Freein.colors.ink2,
-                            fontFamily = PlexMono,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
-                    // While the turn is running the calls are part of the answer and read at the
-                    // answer's size, with their output open. Once the turn is over they go back to
-                    // one quiet line each: loud while it is live, quiet after.
-                    items(state.activity, key = { it.id }) { item -> ActivityCard(item, live = state.running) }
-                }
+                // Agent activity is not part of the conversation. It hangs off the answer that
+                // turn produced, behind one small line under it, and only that turn's own calls
+                // are behind its door.
             }
             }
         }
@@ -332,6 +323,7 @@ private fun DotGrid(modifier: Modifier = Modifier) {
 @Composable
 private fun MessageBubble(
     message: UiMessage,
+    activity: List<ActivityItem> = emptyList(),
     sponsored: Boolean = false,
     streaming: Boolean = false,
     onOpenSettings: () -> Unit = {},
@@ -393,6 +385,9 @@ private fun MessageBubble(
                         MdBlockView(block, color = textColor, body = 15.sp)
                     }
                 }
+            }
+            if (activity.isNotEmpty()) {
+                TurnActivity(activity)
             }
             if (sponsored) {
                 Text(
@@ -524,6 +519,46 @@ private fun CodeCard(code: String) {
  * The heading is the model's own line when it wrote one, in whatever language it wrote it. The
  * app's own title is the fallback, never an override.
  */
+/**
+ * The door to what the agent did for one answer.
+ *
+ * Closed, it is one short line under the answer - how many steps, and a chevron - because the
+ * conversation is the answer, not the agent's log. Open, it is the roomy treatment: each call at
+ * reading size with its output under it, which is what a person wants when they are checking what
+ * actually ran.
+ */
+@Composable
+private fun TurnActivity(activity: List<ActivityItem>) {
+    var open by rememberSaveable(activity.firstOrNull()?.turnId ?: "") { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { open = !open }
+                .padding(vertical = 4.dp, horizontal = 2.dp)
+                .testTag("turn-activity"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (activity.size == 1) "1 step" else "${activity.size} steps",
+                fontSize = 11.sp,
+                color = D.ink3,
+                fontFamily = PlexMono,
+            )
+            Spacer(Modifier.width(4.dp))
+            ai.freein.app.ui.shell.ChevronRight(D.ink3, size = 10.dp, stroke = 1.4.dp, rotate = if (open) 90f else 0f)
+        }
+        if (open) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                activity.forEach { item -> ActivityCard(item, live = true) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ActivityCard(item: ActivityItem, live: Boolean = false) {
     var open by rememberSaveable(item.id) { mutableStateOf(false) }

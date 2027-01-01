@@ -665,11 +665,18 @@ class AgentFlowTest {
             shot("4-failure")
             throw e
         }
-        compose.waitUntil(15_000) {
+        // The steps are behind the answer's own door now, so open it before looking for them.
+        compose.waitUntil(20_000) {
             runCatching {
-                compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("activity-write_file"))
-                compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty()
+                compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("turn-activity"))
+                compose.onAllNodesWithTag("turn-activity").fetchSemanticsNodes().isNotEmpty()
             }.getOrDefault(false)
+        }
+        // Open it once, outside the retry: a click inside the loop toggles the door shut again on
+        // every failed attempt.
+        compose.onNodeWithTag("turn-activity").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty()
         }
         shot("3-done")
 
