@@ -38,6 +38,10 @@ fun ShellScreen(
     // press closed the app from the middle of a conversation.
     BackHandler(enabled = surface != "home") { surface = "home" }
     val state by vm.state.collectAsState()
+    // The name comes from the settings the view model holds, not from the copy this screen was
+    // built with: a display name saved in Settings has to show up here without a restart, and the
+    // value passed in is only the one the app started with.
+    val shownName = state.settings.name.ifBlank { userName }
     Crossfade(targetState = surface, label = "shell") { s ->
         when (s) {
             "chat" -> ChatScreen(
@@ -47,7 +51,7 @@ fun ShellScreen(
                 onBack = { surface = "home" },
             )
             "settings" -> SettingsScreen(
-                userName = userName,
+                userName = shownName,
                 signInMethod = signInMethod(state.settings.invite, state.settings.apiKey),
                 model = state.settings.model,
                 apiKeySet = state.settings.apiKey.isNotBlank(),
@@ -60,7 +64,7 @@ fun ShellScreen(
                 onBack = { surface = "home" },
             )
             else -> HomeScreen(
-                userName = userName,
+                userName = shownName,
                 onSend = { text ->
                     val busy = state.running
                     if (!busy) vm.send(text)

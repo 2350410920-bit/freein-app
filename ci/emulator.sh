@@ -35,9 +35,11 @@ $A shell am force-stop ai.freein.app
 $A shell am start -n ai.freein.app/.MainActivity >/dev/null || R=1
 sleep 4
 $A exec-out screencap -p > shots/p0-home.png
-SURFACES=$($A shell dumpsys activity activities | grep -oE 'ai\.freein\.app/[A-Za-z0-9_.]*Activity' | sort -u | tr '\n' ' ')
+# dumpsys prints the same activity twice, as .MainActivity and as the fully qualified name, so
+# normalise to the class name before comparing.
+SURFACES=$($A shell dumpsys activity activities | grep -oE 'ai\.freein\.app/[A-Za-z0-9_.]*Activity' | sed 's|.*/||; s|^.*\.||' | sort -u | tr '\n' ' ')
 echo "surfaces: ${SURFACES}"
-if [ "${SURFACES}" = "ai.freein.app/.MainActivity " ]; then
+if [ "${SURFACES}" = "MainActivity " ]; then
   echo "P0-OK one surface only, no second activity and no web shell"
 else
   echo "P0-FAIL the app put up more than MainActivity: ${SURFACES}"; R=1
@@ -47,9 +49,9 @@ $A shell am force-stop ai.freein.app
 $A shell am start -n ai.freein.app/.MainActivity --es freein.openBot x >/dev/null || true
 sleep 4
 $A exec-out screencap -p > shots/p0-old-extra.png
-AFTER=$($A shell dumpsys activity activities | grep -oE 'ai\.freein\.app/[A-Za-z0-9_.]*Activity' | sort -u | tr '\n' ' ')
+AFTER=$($A shell dumpsys activity activities | grep -oE 'ai\.freein\.app/[A-Za-z0-9_.]*Activity' | sed 's|.*/||; s|^.*\.||' | sort -u | tr '\n' ' ')
 echo "surfaces after the old openBot extra: ${AFTER}"
-if [ "${AFTER}" = "ai.freein.app/.MainActivity " ]; then
+if [ "${AFTER}" = "MainActivity " ]; then
   echo "P0-OK the old openBot extra opens nothing else"
 else
   echo "P0-FAIL the old openBot extra still reaches: ${AFTER}"; R=1
