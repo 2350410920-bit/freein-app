@@ -279,6 +279,13 @@ class AgentFlowTest {
             0,
             compose.onAllNodesWithText("What can I help with?", substring = true).fetchSemanticsNodes().size,
         )
+        // And the empty answer bubble the turn opened with is gone: with the turn refused there is
+        // nothing coming, so a "…" that stays on screen reads as a spinner that never resolved.
+        assertEquals(
+            "an empty answer bubble outlived the refusal",
+            0,
+            compose.onAllNodesWithText("…").fetchSemanticsNodes().size,
+        )
         shot("54-chat-failed-send")
     }
 
