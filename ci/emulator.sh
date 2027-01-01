@@ -80,6 +80,40 @@ else
   echo "P0-OK no WebView anywhere in the app's source"
 fi
 
+# Motion, photographed from outside the test process. The in-process screenshot API returns a
+# frame that does not contain an animation in flight - a five-frame burst across a held press came
+# back byte-identical to the resting frame - so a press and a transition can only be caught here.
+# Coordinates are for 1080x2144 at 440dpi, which is what the section above restores: the menu
+# circle is 48dp = 132px centred on (120, 243), the avatar 40dp = 110px centred on (969, 243).
+echo "=== motion: a held press and the transitions, from adb"
+$A shell am force-stop ai.freein.app
+$A shell am start -n ai.freein.app/.MainActivity >/dev/null || true
+sleep 4
+$A exec-out screencap -p > shots/60-motion-rest.png || true
+# Two seconds of hold, so a screencap round trip cannot miss the pressed state.
+$A shell input swipe 120 243 120 243 2000 &
+HOLD=$!
+for i in 0 1 2; do
+  sleep 0.3
+  $A exec-out screencap -p > "shots/61-press-$i.png" || true
+done
+wait $HOLD
+# Releasing the press opens the recent sheet, so these catch its arrival.
+for i in 0 1; do
+  $A exec-out screencap -p > "shots/62-sheet-$i.png" || true
+done
+sleep 2
+$A exec-out screencap -p > shots/62b-sheet-settled.png || true
+# Dismiss the sheet on the scrim, then tap the avatar and catch Settings arriving.
+$A shell input tap 540 420 || true
+sleep 2
+$A shell input tap 969 243 || true
+for i in 0 1; do
+  $A exec-out screencap -p > "shots/63-settings-$i.png" || true
+done
+sleep 2
+$A exec-out screencap -p > shots/63b-settings-settled.png || true
+
 # Can the release build install over the debug build people already have? Same signing
 # key -> yes. A different one -> everyone who installed it must uninstall first.
 echo "=== install-over test"
