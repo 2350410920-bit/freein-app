@@ -144,13 +144,21 @@ fun ChatScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(D.composerH)
+                    // The box is as tall as what is in it, up to a limit, and then it scrolls
+                    // inside itself. A fixed 56dp box cut a long message off at one line, so a
+                    // person could not read what they were about to send.
+                    .heightIn(min = D.composerH, max = 132.dp)
                     .clip(RoundedCornerShape(D.rField))
                     .background(D.surface)
-                    .padding(start = 16.dp, end = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                Box(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(max = 116.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     if (input.isEmpty()) {
                         Text("Ask anything...", color = D.placeholder, fontSize = D.tBody)
                     }
@@ -162,6 +170,7 @@ fun ChatScreen(
                         modifier = Modifier.fillMaxWidth().testTag("input"),
                     )
                 }
+                Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
                         .size(D.sendSize)
@@ -258,8 +267,19 @@ fun ChatScreen(
                     }
                 }
                 if (state.activity.isNotEmpty()) {
-                    item { Text("Agent activity", fontSize = 11.sp, color = Freein.colors.ink2, fontFamily = PlexMono, modifier = Modifier.padding(top = 8.dp)) }
-                    items(state.activity, key = { it.id }) { item -> ActivityCard(item) }
+                    item {
+                        Text(
+                            "Agent activity",
+                            fontSize = if (state.running) 13.sp else 11.sp,
+                            color = Freein.colors.ink2,
+                            fontFamily = PlexMono,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    // While the turn is running the calls are part of the answer and read at the
+                    // answer's size, with their output open. Once the turn is over they go back to
+                    // one quiet line each: loud while it is live, quiet after.
+                    items(state.activity, key = { it.id }) { item -> ActivityCard(item, live = state.running) }
                 }
             }
             }
@@ -505,22 +525,23 @@ private fun CodeCard(code: String) {
  * app's own title is the fallback, never an override.
  */
 @Composable
-private fun ActivityCard(item: ActivityItem) {
+private fun ActivityCard(item: ActivityItem, live: Boolean = false) {
     var open by rememberSaveable(item.id) { mutableStateOf(false) }
+    val expanded = open || live
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(if (live) 16.dp else 12.dp))
             .background(D.surface)
             .clickable { open = !open }
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = if (live) 16.dp else 12.dp, vertical = if (live) 14.dp else 10.dp)
             .testTag("activity-${item.tool}"),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ToolMark(pending = item.pending, ok = item.ok)
+            ToolMark(pending = item.pending, ok = item.ok, big = live)
             Text(
                 text = item.label.ifBlank { item.title },
-                fontSize = 13.sp,
+                fontSize = if (live) 15.sp else 13.sp,
                 color = D.ink,
                 fontFamily = Manrope,
                 maxLines = 1,
@@ -528,20 +549,23 @@ private fun ActivityCard(item: ActivityItem) {
                 modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text(item.tool, fontSize = 10.sp, color = D.ink3, fontFamily = PlexMono)
-            Spacer(Modifier.width(6.dp))
-            ai.freein.app.ui.shell.ChevronRight(D.ink3, size = 12.dp, stroke = 1.6.dp, rotate = if (open) 90f else 0f)
+            Text(item.tool, fontSize = if (live) 11.sp else 10.sp, color = D.ink3, fontFamily = PlexMono)
+            if (!live) {
+                Spacer(Modifier.width(6.dp))
+                ai.freein.app.ui.shell.ChevronRight(D.ink3, size = 12.dp, stroke = 1.6.dp, rotate = if (open) 90f else 0f)
+            }
         }
-        if (open) {
+        if (expanded) {
             SelectionContainer {
                 Text(
                     item.detail,
-                    fontSize = 11.sp,
+                    fontSize = if (live) 12.sp else 11.sp,
+                    lineHeight = if (live) 18.sp else 16.sp,
                     fontFamily = PlexMono,
                     color = D.ink2,
                     modifier = Modifier
-                        .padding(top = 8.dp)
-                        .heightIn(max = 256.dp)
+                        .padding(top = if (live) 10.dp else 8.dp)
+                        .heightIn(max = if (live) 220.dp else 256.dp)
                         .verticalScroll(rememberScrollState())
                         .testTag("tool-detail"),
                 )
@@ -552,7 +576,8 @@ private fun ActivityCard(item: ActivityItem) {
 
 /** The state of a call in one small mark: a ring while it runs, a tick when it worked, a cross when it did not. */
 @Composable
-private fun ToolMark(pending: Boolean, ok: Boolean) {
+private fun ToolMark(pending: Boolean, ok: Boolean, big: Boolean = false) {
+    val mark = if (big) 14.dp else 11.dp
     if (pending) {
         val pulse = rememberInfiniteTransition(label = "tool")
         val alpha by pulse.animateFloat(
@@ -562,13 +587,13 @@ private fun ToolMark(pending: Boolean, ok: Boolean) {
             label = "toolAlpha",
         )
         Box(
-            Modifier.size(11.dp).clip(CircleShape).border(1.5.dp, D.ink2.copy(alpha = alpha), CircleShape),
+            Modifier.size(mark).clip(CircleShape).border(if (big) 2.dp else 1.5.dp, D.ink2.copy(alpha = alpha), CircleShape),
         )
         return
     }
     Text(
         text = if (ok) "\u2713" else "\u2715",
-        fontSize = 11.sp,
+        fontSize = if (big) 14.sp else 11.sp,
         color = if (ok) D.ink else D.ink2,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.testTag(if (ok) "tool-ok" else "tool-failed"),

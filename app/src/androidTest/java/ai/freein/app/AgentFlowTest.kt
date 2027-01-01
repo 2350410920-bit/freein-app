@@ -341,6 +341,34 @@ class AgentFlowTest {
     }
 
     /**
+     * The composer is as tall as what is in it, up to a limit. A fixed 56dp box cut a long message
+     * off at one line, so a person could not read what they were about to send; past the limit the
+     * box stops growing and scrolls inside itself instead of eating the conversation.
+     */
+    @Test
+    fun theComposerGrowsWithTheTextAndThenStops() {
+        fun height() = compose.onNodeWithTag("input").getBoundsInRoot().let { it.bottom - it.top }
+
+        val oneLine = height()
+        compose.onNodeWithTag("input").performTextInput("one\ntwo\nthree\nfour\nfive")
+        compose.waitForIdle()
+        Thread.sleep(300)
+        val fiveLines = height()
+        assertTrue("the composer did not grow with the text: $oneLine -> $fiveLines", fiveLines > oneLine)
+        shot("80-composer-multiline")
+
+        compose.onNodeWithTag("input").performTextInput("\nsix\nseven\neight\nnine\nten\neleven\ntwelve\nthirteen")
+        compose.waitForIdle()
+        Thread.sleep(300)
+        val capped = height()
+        assertTrue(
+            "the composer grew without a limit: $fiveLines -> $capped",
+            capped <= fiveLines + androidx.compose.ui.unit.Dp(8f),
+        )
+        shot("81-composer-capped")
+    }
+
+    /**
      * The Google half of the claim, against the endpoint's deployed contract: the ID token travels
      * as `id_token` beside the code, and the account the server bound it to comes back as `email`.
      * The picker itself needs Play Services and a real account, so that part is Ash's phone; what
