@@ -31,11 +31,20 @@ class HttpRefusal(val code: Int, val body: String) : IOException("HTTP $code")
 @Serializable
 data class FunctionCall(val name: String, val arguments: String = "{}")
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 data class ToolCall(
     val id: String = "",
     val type: String = "function",
     val function: FunctionCall,
+    // The model's own one-line heading for this call, when the endpoint asks it for one. Empty
+    // means it did not write one and the app shows its own title instead.
+    //
+    // Never encoded: this field exists because the endpoint sends it, and a tool call is also sent
+    // back to the endpoint in the next request's history. A gateway that already refuses an unknown
+    // discriminator is not the place to find out it also refuses an unknown field.
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val freein_label: String = "",
 )
 
 @Serializable
@@ -82,10 +91,18 @@ private data class ToolCallDelta(
     val index: Int = 0,
     val id: String? = null,
     val function: FunctionDelta? = null,
+    // The label travels with the call it describes, which is where the endpoint puts it.
+    val freein_label: String? = null,
 )
 
 @Serializable
-private data class FunctionDelta(val name: String? = null, val arguments: String? = null)
+private data class FunctionDelta(
+    val name: String? = null,
+    val arguments: String? = null,
+    // Some gateways hang the label off the function object instead of the call; read both so the
+    // app does not depend on which side of the wire it lands on.
+    val freein_label: String? = null,
+)
 
 /**
  * Talks to any OpenAI-compatible endpoint. Nothing is hard-coded beyond the URL the user
@@ -157,6 +174,8 @@ class FreeinClient {
             .url(endpoint(settings.baseUrl, "chat/completions"))
             .header("Authorization", "Bearer ${Session.credential(settings.apiKey, settings.sessionToken)}")
             .header("Accept", "text/event-stream")
+            .header("x-freein-tool-labels", "1")
+            .header("x-freein-lang", language())
             .post(payload.toRequestBody("application/json".toMediaType()))
             .build()
 
@@ -187,6 +206,7 @@ class FreeinClient {
                         delta.id?.let { acc.id = it }
                         delta.function?.name?.let { acc.name = it }
                         delta.function?.arguments?.let { acc.arguments.append(it) }
+                        (delta.freein_label ?: delta.function?.freein_label)?.let { acc.label = it }
                     }
                 }
             }
@@ -197,6 +217,7 @@ class FreeinClient {
                 ToolCall(
                     id = value.id.ifEmpty { "call_${value.name}" },
                     function = FunctionCall(name = value.name, arguments = value.arguments.toString()),
+                    freein_label = value.label,
                 )
             }
             emit(StreamEvent.ToolCalls(ready))
@@ -207,8 +228,17 @@ class FreeinClient {
     private class MutableCall {
         var id: String = ""
         var name: String = ""
+        var label: String = ""
         val arguments = StringBuilder()
     }
+
+    /**
+     * The language the tool lines should come back in: the app's own locale, so the model writes
+     * its one-line heading in the language the person reads. Not translated afterwards - the
+     * model's line is used as it comes.
+     */
+    private fun language(): String =
+        java.util.Locale.getDefault().language.ifBlank { "en" }
 
     private fun endpoint(baseUrl: String, path: String): String =
         baseUrl.trim().trimEnd('/') + "/" + path

@@ -71,6 +71,12 @@ fun ShellScreen(
                 signInMethod = signInMethod(state.settings.invite, state.settings.apiKey),
                 invite = state.settings.invite,
                 baseUrl = state.settings.baseUrl,
+                autoApprove = state.settings.autoApprove,
+                askWrite = state.settings.askWrite,
+                askShell = state.settings.askShell,
+                onAutoApprove = { on -> vm.updateSettings(state.settings.copy(autoApprove = on)) },
+                onAskWrite = { on -> vm.updateSettings(state.settings.copy(askWrite = on)) },
+                onAskShell = { on -> vm.updateSettings(state.settings.copy(askShell = on)) },
                 // A code entered here is a sign-in, exactly like the door at first launch: the token
                 // the claim mints is stored and used for every request after it, and a key the person
                 // typed earlier stops being the credential.

@@ -70,6 +70,12 @@ fun SettingsScreen(
     apiKeySet: Boolean,
     dark: Boolean,
     baseUrl: String,
+    autoApprove: Boolean,
+    askWrite: Boolean,
+    askShell: Boolean,
+    onAutoApprove: (Boolean) -> Unit,
+    onAskWrite: (Boolean) -> Unit,
+    onAskShell: (Boolean) -> Unit,
     onCode: (code: String, token: String) -> Unit,
     onModel: (String) -> Unit,
     onApiKey: (String) -> Unit,
@@ -169,6 +175,31 @@ fun SettingsScreen(
                 Divider()
             }
             SettingRow("Appearance", if (dark) "Dark" else "Light") { onToggleTheme() }
+            Divider()
+            // Tools run as the task runs. Asking before each step is the safe default for a
+            // stranger's code, but this app runs the person's own work in their own workspace,
+            // and a dialog per file write is a dialog per step of everything. So: steps run, and
+            // the two rows underneath are how to get the questions back for the two kinds of step
+            // that change something.
+            SettingRow(
+                "Auto-approve tool steps",
+                if (autoApprove) "On" else "Off",
+                tag = "settings-auto-approve",
+            ) { onAutoApprove(!autoApprove) }
+            if (autoApprove) {
+                Divider()
+                SettingRow(
+                    "Ask before writing files",
+                    if (askWrite) "On" else "Off",
+                    tag = "settings-ask-write",
+                ) { onAskWrite(!askWrite) }
+                Divider()
+                SettingRow(
+                    "Ask before running commands",
+                    if (askShell) "On" else "Off",
+                    tag = "settings-ask-shell",
+                ) { onAskShell(!askShell) }
+            }
         }
         Spacer(Modifier.weight(1f))
         Box(

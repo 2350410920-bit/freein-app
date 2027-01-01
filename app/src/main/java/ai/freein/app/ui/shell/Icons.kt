@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -179,8 +180,8 @@ fun ChevronLeft(color: Color, size: Dp = 16.dp, stroke: Dp = 1.5.dp) {
 
 /** A chevron pointing right, for a row that opens something. */
 @Composable
-fun ChevronRight(color: Color, size: Dp = 14.dp, stroke: Dp = 1.4.dp) {
-    Canvas(Modifier.size(size)) {
+fun ChevronRight(color: Color, size: Dp = 14.dp, stroke: Dp = 1.4.dp, rotate: Float = 0f) {
+    Canvas(Modifier.size(size).rotate(rotate)) {
         val w = this.size.width
         val h = this.size.height
         val s = stroke.toPx()

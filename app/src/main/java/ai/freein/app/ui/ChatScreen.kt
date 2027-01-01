@@ -241,6 +241,9 @@ fun ChatScreen(
                     MessageBubble(
                         message,
                         sponsored = finishedAnswer,
+                        // Only the answer that is still arriving is drawn as it grows; everything
+                        // above it is finished text and formats normally.
+                        streaming = state.running && index == lastAnswerIndex,
                         onOpenSettings = { showSettings = true },
                     )
                 }
@@ -307,7 +310,12 @@ private fun DotGrid(modifier: Modifier = Modifier) {
 
 
 @Composable
-private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpenSettings: () -> Unit = {}) {
+private fun MessageBubble(
+    message: UiMessage,
+    sponsored: Boolean = false,
+    streaming: Boolean = false,
+    onOpenSettings: () -> Unit = {},
+) {
     val c = Freein.colors
     if (message.text.startsWith("Add your freein key")) {
         // A bare sentence in a bubble reads like a dead end. This is a door, so it looks
@@ -339,8 +347,9 @@ private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpen
         else -> c.ink
     }
     if (!isUser) {
-        // The frame draws the answer as plain text on the page, with a terminal card for a
-        // command and a sponsored line under the turn. No bubble, and no face beside it.
+        // The answer sits on its own surface, one step lighter than the page, so a reply is a thing
+        // you can see the edges of next to his message. Errors stay plain: an error is a note from
+        // the app, not something the assistant said.
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
             val text = if (message.text.isEmpty()) "…" else message.text
             if (message.error) {
@@ -352,18 +361,16 @@ private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpen
                     fontFamily = Manrope,
                 )
             } else {
-                segments(text).forEach { segment ->
-                    when (segment) {
-                        is Segment.Prose -> SelectionContainer {
-                            Text(
-                                text = segment.text,
-                                color = textColor,
-                                fontSize = 15.sp,
-                                lineHeight = 21.sp,
-                                fontFamily = Manrope,
-                            )
-                        }
-                        is Segment.Command -> CodeCard(segment.code)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(D.surface, RoundedCornerShape(20.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("answer"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    markdownBlocks(text, streaming).forEach { block ->
+                        MdBlockView(block, color = textColor, body = 15.sp)
                     }
                 }
             }
@@ -487,41 +494,85 @@ private fun CodeCard(code: String) {
     }
 }
 
+/**
+ * One tool call, as one line.
+ *
+ * A turn that reads three files used to be three cards of monospace: the screen was the agent's
+ * log, not the answer. Now each call is a line - a mark, the heading, the tool's name - and the
+ * output is behind a tap for the times someone wants to see what actually ran.
+ *
+ * The heading is the model's own line when it wrote one, in whatever language it wrote it. The
+ * app's own title is the fallback, never an override.
+ */
 @Composable
 private fun ActivityCard(item: ActivityItem) {
-    Card(
+    var open by rememberSaveable(item.id) { mutableStateOf(false) }
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Freein.colors.line, RoundedCornerShape(15.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(D.surface)
+            .clickable { open = !open }
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("activity-${item.tool}"),
-        shape = RoundedCornerShape(15.dp),
-        colors = CardDefaults.cardColors(containerColor = Freein.colors.bg2),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (item.pending) "● " else if (item.ok) "✓ " else "✕ ",
-                    color = if (item.pending) Freein.colors.ink2 else Freein.colors.ink,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                )
-                Text(item.title, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Freein.colors.ink)
-                Text("  ${item.tool}", fontSize = 11.sp, color = Freein.colors.ink2, fontFamily = PlexMono)
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ToolMark(pending = item.pending, ok = item.ok)
+            Text(
+                text = item.label.ifBlank { item.title },
+                fontSize = 13.sp,
+                color = D.ink,
+                fontFamily = Manrope,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(item.tool, fontSize = 10.sp, color = D.ink3, fontFamily = PlexMono)
+            Spacer(Modifier.width(6.dp))
+            ai.freein.app.ui.shell.ChevronRight(D.ink3, size = 12.dp, stroke = 1.6.dp, rotate = if (open) 90f else 0f)
+        }
+        if (open) {
             SelectionContainer {
                 Text(
                     item.detail,
                     fontSize = 11.sp,
                     fontFamily = PlexMono,
-                    color = Freein.colors.ink2,
+                    color = D.ink2,
                     modifier = Modifier
                         .padding(top = 8.dp)
                         .heightIn(max = 256.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .testTag("tool-detail"),
                 )
             }
         }
     }
+}
+
+/** The state of a call in one small mark: a ring while it runs, a tick when it worked, a cross when it did not. */
+@Composable
+private fun ToolMark(pending: Boolean, ok: Boolean) {
+    if (pending) {
+        val pulse = rememberInfiniteTransition(label = "tool")
+        val alpha by pulse.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+            label = "toolAlpha",
+        )
+        Box(
+            Modifier.size(11.dp).clip(CircleShape).border(1.5.dp, D.ink2.copy(alpha = alpha), CircleShape),
+        )
+        return
+    }
+    Text(
+        text = if (ok) "\u2713" else "\u2715",
+        fontSize = 11.sp,
+        color = if (ok) D.ink else D.ink2,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.testTag(if (ok) "tool-ok" else "tool-failed"),
+    )
 }
 
 @Composable

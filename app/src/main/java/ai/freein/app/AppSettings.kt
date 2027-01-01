@@ -13,7 +13,25 @@ data class AppSettings(
     // The invite session's credential, minted by the claim and good for an hour. Kept apart from
     // apiKey: one is the person's own key, this is what their code bought.
     val sessionToken: String = "",
+    // Tools run without a dialog unless the person asks for one. It is on by default because a
+    // prompt per file write is a prompt per step of every task, and the work stalls on a phone
+    // in a pocket. The two switches underneath are the way back: ask before a file is written,
+    // ask before a command runs.
+    val autoApprove: Boolean = true,
+    val askWrite: Boolean = false,
+    val askShell: Boolean = false,
 ) {
+    /**
+     * Whether this call should stop and ask. Auto-approve off means ask for everything, which is
+     * what the app did before this setting existed.
+     */
+    fun asksBefore(tool: String): Boolean = when {
+        !autoApprove -> true
+        tool == "write_file" -> askWrite
+        tool == "run_shell" -> askShell
+        else -> false
+    }
+}
     companion object {
         const val DEFAULT_BASE_URL = "https://freein-ai.pages.dev/v1"
         const val DEFAULT_MODEL = "auto"
@@ -30,6 +48,9 @@ class SettingsStore(context: Context) {
         invite = prefs.getString(KEY_INVITE, null) ?: "",
         name = prefs.getString(KEY_NAME, null) ?: "",
         sessionToken = prefs.getString(KEY_TOKEN, null) ?: "",
+        autoApprove = prefs.getBoolean(KEY_AUTO_APPROVE, true),
+        askWrite = prefs.getBoolean(KEY_ASK_WRITE, false),
+        askShell = prefs.getBoolean(KEY_ASK_SHELL, false),
     )
 
     fun save(settings: AppSettings) {
@@ -40,6 +61,9 @@ class SettingsStore(context: Context) {
             .putString(KEY_INVITE, settings.invite)
             .putString(KEY_NAME, settings.name)
             .putString(KEY_TOKEN, settings.sessionToken)
+            .putBoolean(KEY_AUTO_APPROVE, settings.autoApprove)
+            .putBoolean(KEY_ASK_WRITE, settings.askWrite)
+            .putBoolean(KEY_ASK_SHELL, settings.askShell)
             .apply()
     }
 
@@ -50,5 +74,8 @@ class SettingsStore(context: Context) {
         const val KEY_INVITE = "invite"
         const val KEY_NAME = "name"
         const val KEY_TOKEN = "sessionToken"
+        const val KEY_AUTO_APPROVE = "autoApprove"
+        const val KEY_ASK_WRITE = "askWrite"
+        const val KEY_ASK_SHELL = "askShell"
     }
 }

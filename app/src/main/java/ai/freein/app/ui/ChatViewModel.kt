@@ -47,6 +47,8 @@ data class ActivityItem(
     val tool: String,
     val title: String,
     val detail: String,
+    // The model's own heading for the call, when the endpoint supplied one.
+    val label: String = "",
     val ok: Boolean = true,
     val pending: Boolean = false,
 )
@@ -245,10 +247,12 @@ class ChatViewModel(
                     val title = titleFor(call.function.name, args)
                     val detail = detailFor(call.function.name, args, diff)
                     _state.update { s ->
-                        s.copy(activity = s.activity + ActivityItem(id = itemId, tool = call.function.name, title = title, detail = detail, pending = true))
+                        s.copy(activity = s.activity + ActivityItem(id = itemId, tool = call.function.name, title = title, detail = detail, label = call.freein_label, pending = true))
                     }
 
-                    if (Tools.needsApproval(call.function.name)) {
+                    // The gate is the setting's, not the tool's: by default a step runs, and the
+                    // person who wants to see each one turns that on in Settings.
+                    if (Tools.needsApproval(call.function.name) && settings.asksBefore(call.function.name)) {
                         val approved = askApproval(ApprovalRequest(call.function.name, title, detail, diff))
                         if (!approved) {
                             _state.update { s ->
