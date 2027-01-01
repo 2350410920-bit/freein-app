@@ -104,6 +104,7 @@ fun SettingsScreen(
     var deleteBusy by remember { mutableStateOf(false) }
     var deleteSummary by remember { mutableStateOf<String?>(null) }
     var deleteAccount by remember { mutableStateOf<String?>(null) }
+    var deleteAccountCode by remember { mutableStateOf("none") }
     var deleteReceipt by remember { mutableStateOf("") }
     var deleteError by remember { mutableStateOf<String?>(null) }
     val deleteScope = rememberCoroutineScope()
@@ -415,7 +416,7 @@ fun SettingsScreen(
                             }
                             Spacer(Modifier.height(D.gapS))
                             Text(
-                                "Signing out now. Nothing of yours is left on the server for this sign-in.",
+                                ai.freein.app.net.signOutNote(deleteAccountCode),
                                 color = D.ink2,
                                 fontSize = D.tLabel,
                             )
@@ -464,6 +465,7 @@ fun SettingsScreen(
                                     is ai.freein.app.net.DeleteOutcome.Done -> {
                                         deleteSummary = ai.freein.app.net.deletedSummary(outcome)
                                         deleteAccount = ai.freein.app.net.accountSummary(outcome.account)
+                                        deleteAccountCode = outcome.account
                                         deleteReceipt = outcome.receipt
                                     }
                                     is ai.freein.app.net.DeleteOutcome.Refused -> deleteError = outcome.message

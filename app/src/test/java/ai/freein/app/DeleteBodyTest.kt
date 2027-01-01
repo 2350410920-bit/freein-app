@@ -5,6 +5,7 @@ import ai.freein.app.net.accountSummary
 import ai.freein.app.net.deletedSummary
 import ai.freein.app.net.deleteUrl
 import ai.freein.app.net.parseDelete
+import ai.freein.app.net.signOutNote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -54,6 +55,13 @@ class DeleteBodyTest {
         assertNull(accountSummary(""))
         assertTrue(accountSummary("removed")!!.contains("removed"))
         assertTrue(accountSummary("kept")!!.contains("kept"))
+    }
+
+    @Test
+    fun theSignOutLineFollowsWhatHappenedToTheSignInRecord() {
+        assertTrue(signOutNote("kept").contains("sign-in record was kept"))
+        assertTrue(signOutNote("removed").contains("Nothing of yours is left"))
+        assertTrue(signOutNote("none").contains("for this sign-in"))
     }
 
     @Test

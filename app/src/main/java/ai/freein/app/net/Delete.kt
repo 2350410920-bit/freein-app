@@ -101,6 +101,17 @@ fun deletedSummary(done: DeleteOutcome.Done): String {
 private fun count(n: Int, one: String, many: String): String =
     if (n == 1) "1 $one" else "$n $many"
 
+/**
+ * The line under the counts. It has to follow what the server actually did with the sign-in record:
+ * saying "nothing of yours is left" when the record was kept would be the app telling someone their
+ * account is gone when it is not.
+ */
+fun signOutNote(account: String): String = when (account) {
+    "kept" -> "Signing out now. The conversation and the facts are gone; your sign-in record was kept."
+    "removed" -> "Signing out now. Nothing of yours is left on the server."
+    else -> "Signing out now. Nothing of yours is left on the server for this sign-in."
+}
+
 /** The one line about the sign-in record, only when the server said something about it. */
 fun accountSummary(account: String): String? = when (account) {
     "removed" -> "Your sign-in record was removed too."
