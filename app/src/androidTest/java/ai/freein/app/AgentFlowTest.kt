@@ -350,14 +350,23 @@ class AgentFlowTest {
     fun motionShots() {
         // Held down, before the tap is released: the control is scaled and its fill has stepped.
         compose.onNodeWithTag("home-menu").performTouchInput { down(center) }
-        Thread.sleep(120)
-        shot("55-pressed")
+        // A single frame races the gesture: uiAutomation returns the last composited frame, and the
+        // one before the press landed is indistinguishable from "the press did nothing". Five frames
+        // across the first 200ms leave no room for that.
+        for (i in 0 until 5) {
+            Thread.sleep(40)
+            shot("55-pressed-$i")
+        }
         compose.onNodeWithTag("home-menu").performTouchInput { up() }
         // The sheet is composed the moment it starts arriving, so this frame is mid-slide.
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
         }
-        shot("56-sheet-arriving")
+        // Same reason: the sheet is 200ms of travel, so take a few frames of it rather than one.
+        for (i in 0 until 4) {
+            shot("56-sheet-arriving-$i")
+            Thread.sleep(40)
+        }
         Thread.sleep(700)
         shot("56b-sheet-settled")
         compose.onNodeWithTag("recent-scrim").performClick()
@@ -370,7 +379,10 @@ class AgentFlowTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
         }
-        shot("57-settings-arriving")
+        for (i in 0 until 4) {
+            shot("57-settings-arriving-$i")
+            Thread.sleep(40)
+        }
         Thread.sleep(700)
         shot("57b-settings-settled")
         compose.onNodeWithTag("settings-back").performClick()

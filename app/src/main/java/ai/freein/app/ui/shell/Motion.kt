@@ -1,5 +1,6 @@
 package ai.freein.app.ui.shell
 
+import ai.freein.app.BuildConfig
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,6 +29,13 @@ fun Modifier.pressFeedback(
     pressedScale: Float = 0.96f,
 ): Modifier = composed {
     val pressed by interaction.collectIsPressedAsState()
+    // Debug builds say so out loud. A 4% scale on a 48dp circle is two dp, which a still frame can
+    // easily miss or race; the log is what proves the state actually changed on the device.
+    if (BuildConfig.DEBUG) {
+        androidx.compose.runtime.LaunchedEffect(pressed) {
+            android.util.Log.d("freein-press", if (pressed) "down" else "up")
+        }
+    }
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = tween(durationMillis = if (pressed) 90 else 140),
