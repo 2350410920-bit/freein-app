@@ -198,10 +198,15 @@ class AnswerLookTest {
                 "notes.txt",
             ).readText().contains("- bread"),
         )
-        assertTrue(
-            "the write is a line of its own, collapsed like the read",
-            compose.onAllNodesWithTag("activity-write_file", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
-        )
+        // The activity list is lazy too: scroll to the write's line before looking for it, or it is
+        // simply not composed yet and reads as a missing line.
+        compose.waitUntil(15_000) {
+            runCatching {
+                compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("activity-write_file"))
+                compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty()
+            }.getOrDefault(false)
+        }
+        shot("74-write-line")
 
         compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("code-block"))
         Thread.sleep(400)
