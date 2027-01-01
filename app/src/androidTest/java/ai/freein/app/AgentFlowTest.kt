@@ -662,6 +662,10 @@ class AgentFlowTest {
         }
         assertTrue("no chat request was recorded", sawChat)
         assertTrue("the chat sent '${auth}' instead of the minted token", auth == "Bearer fi_s_testtoken")
+        // What the screen shows right after the accepted request, before any waiting: if the answer
+        // never lands, this frame says what the app did instead.
+        Thread.sleep(1500)
+        shot("34-claim-after-send")
         // And the turn the server accepted lands on the screen.
         try {
             compose.waitUntil(25_000) {
