@@ -304,6 +304,64 @@ class AgentFlowTest {
         compose.onNodeWithTag("send").assertIsDisplayed()
     }
 
+    /**
+     * Invite only, no key at all: the composer has to send and an answer has to come back. The mock
+     * accepts anything, so this proves the client's own gate - that nothing in the app refuses the
+     * turn, disables send, or asks for a key when a code is all the person has.
+     */
+    @Test
+    fun inviteOnlySend() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.endsWith("/models") -> MockResponse().setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(MODELS)
+                    path.endsWith("/chat/completions") -> MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "text/event-stream")
+                        .setBody(sse(textChunk("Hello from the invite session.")))
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("freein", Context.MODE_PRIVATE)
+            .edit().clear()
+            .putString("baseUrl", server.url("/v1").toString())
+            .putString("invite", "TEST-INVITE")
+            .putString("apiKey", "")
+            .commit()
+        val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = ActivityScenario.launch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        }
+        // Nothing about a key appears anywhere on the way in: not on Home, not in Settings.
+        assertTrue(compose.onAllNodesWithText("key", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("home-avatar").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(compose.onAllNodesWithTag("settings-key").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("key", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("input").performTextInput("hello with only an invite")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("Hello from the invite session.", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(compose.onAllNodesWithText("Add your freein key", substring = true).fetchSemanticsNodes().isEmpty())
+        shot("22-invite-only-send")
+    }
+
     private fun scrollToText(text: String): Boolean = runCatching {
         compose.onNodeWithTag("chat").performScrollToNode(hasText(text, substring = true))
         compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()

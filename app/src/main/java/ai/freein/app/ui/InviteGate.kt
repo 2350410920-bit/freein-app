@@ -32,10 +32,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.util.concurrent.TimeUnit
 
 /**
  * The invite code is the door: nothing else in the app opens until the server has accepted a
@@ -62,10 +60,9 @@ fun claimUrl(baseUrl: String): String {
     return origin + "/api/app/claim"
 }
 
-private val client = OkHttpClient.Builder()
-    .connectTimeout(15, TimeUnit.SECONDS)
-    .readTimeout(20, TimeUnit.SECONDS)
-    .build()
+// The same client the chat uses, so the session cookie this call sets is the one the next request
+// carries. A separate client here would claim a session and then drop it.
+private val client = ai.freein.app.net.Session.client
 
 /**
  * One short call. 200 means the code is good, 403 means the server looked and said no, and

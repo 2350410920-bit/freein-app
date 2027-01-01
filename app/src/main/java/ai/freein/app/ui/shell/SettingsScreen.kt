@@ -126,8 +126,13 @@ fun SettingsScreen(
                 nameDialog = true
             }
             Divider()
-            SettingRow("API key", if (apiKeySet) "Saved" else "Create") { keyDialog = true }
-            Divider()
+            // A key is not part of the invite journey: someone who came in with a code has the same
+            // limits and rights as someone with a key, so there is nothing here to suggest otherwise.
+            // The row appears only for a person who already brought their own key.
+            if (apiKeySet) {
+                SettingRow("API key", "Saved", tag = "settings-key") { keyDialog = true }
+                Divider()
+            }
             SettingRow("Appearance", if (dark) "Dark" else "Light") { onToggleTheme() }
         }
         Spacer(Modifier.weight(1f))
@@ -224,7 +229,7 @@ fun SettingsScreen(
             title = { Text("API key", color = D.ink, fontSize = D.tBody, fontWeight = FontWeight.Medium) },
             text = {
                 Column {
-                    Text("Paste a key, or leave it empty to use the invite.", color = D.ink2, fontSize = D.tLabel)
+                    Text("Paste your key. It is used instead of the invite for requests from this phone.", color = D.ink2, fontSize = D.tLabel)
                     Spacer(Modifier.height(D.gapS))
                     Box(
                         Modifier

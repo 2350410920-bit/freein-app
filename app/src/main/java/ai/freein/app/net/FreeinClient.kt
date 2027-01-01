@@ -91,18 +91,14 @@ class FreeinClient {
         explicitNulls = false
     }
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        // Ninety seconds of silence ends the turn. Without it a stalled upstream is
-        // indistinguishable from a slow answer and the screen waits forever.
-        .readTimeout(90, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .build()
+    // One client for the whole app: it carries the invite session's cookie, so the claim and the
+    // chat that follows it are the same session rather than two strangers.
+    private val client = Session.client
 
     suspend fun listModels(settings: AppSettings): List<ModelInfo> = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(endpoint(settings.baseUrl, "models"))
-            .header("Authorization", "Bearer ${settings.apiKey}")
+            .header("Authorization", "Bearer ${Session.credential(settings.apiKey, settings.invite)}")
             .get()
             .build()
         client.newCall(request).execute().use { response ->
@@ -133,7 +129,7 @@ class FreeinClient {
 
         val request = Request.Builder()
             .url(endpoint(settings.baseUrl, "chat/completions"))
-            .header("Authorization", "Bearer ${settings.apiKey}")
+            .header("Authorization", "Bearer ${Session.credential(settings.apiKey, settings.invite)}")
             .header("Accept", "text/event-stream")
             .post(payload.toRequestBody("application/json".toMediaType()))
             .build()
