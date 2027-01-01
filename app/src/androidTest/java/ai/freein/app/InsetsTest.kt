@@ -3,13 +3,13 @@ package ai.freein.app
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.hideKeyboard
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
@@ -90,7 +90,9 @@ class InsetsTest {
     }
 
     /** The window's own insets, in the same pixels the compose root's bounds are in. */
-    private fun insets(): Pair<Int, Int> {
+    // Dp, not pixels: the bounds the test compares against are in dp, and on a 440dpi screen the
+    // two units differ by a factor of nearly three, so a pixel inset would pass anything.
+    private fun insets(): Pair<Dp, Dp> {
         var status = 0
         var nav = 0
         scenario.onActivity { activity ->
@@ -100,7 +102,7 @@ class InsetsTest {
                 nav = wi.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             }
         }
-        return status to nav
+        return with(compose.density) { status.toDp() to nav.toDp() }
     }
 
     private fun saveSettings(ctx: Context, invite: String) {

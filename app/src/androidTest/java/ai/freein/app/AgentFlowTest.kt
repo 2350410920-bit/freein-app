@@ -425,7 +425,7 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
         // Closed: Home is the mascot, the greeting and the composer, and nothing else competing.
-        val mascotClosed = compose.onNodeWithTag("mascot").getBoundsInRoot().height
+        val mascotClosed = compose.onNodeWithTag("mascot").getBoundsInRoot().let { it.bottom - it.top }
         assertTrue(compose.onAllNodesWithText("What can I help with?").fetchSemanticsNodes().isNotEmpty())
         assertEquals(
             "the starter cards are back on Home",
@@ -436,7 +436,7 @@ class AgentFlowTest {
 
         compose.onNodeWithTag("input").performClick()
         compose.waitUntil(20_000) {
-            runCatching { compose.onNodeWithTag("mascot").getBoundsInRoot().height < mascotClosed }
+            runCatching { compose.onNodeWithTag("mascot").getBoundsInRoot().let { it.bottom - it.top } < mascotClosed }
                 .getOrDefault(false)
         }
         compose.onNodeWithTag("send").assertIsDisplayed()
@@ -450,7 +450,7 @@ class AgentFlowTest {
 
         compose.hideKeyboard()
         compose.waitUntil(20_000) {
-            runCatching { compose.onNodeWithTag("mascot").getBoundsInRoot().height >= mascotClosed }
+            runCatching { compose.onNodeWithTag("mascot").getBoundsInRoot().let { it.bottom - it.top } >= mascotClosed }
                 .getOrDefault(false)
         }
         compose.onNodeWithTag("send").assertIsDisplayed()
