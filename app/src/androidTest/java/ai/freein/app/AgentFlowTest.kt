@@ -79,6 +79,8 @@ class AgentFlowTest {
     // Whether the server holds a conversation. Off by default, so every other test sees the same
     // empty Recent it always saw; the read-back test turns it on to say what the server has.
     private val serverHasThread = java.util.concurrent.atomic.AtomicBoolean(false)
+    // A conversation long enough to need a second page, for the paging test.
+    private val serverHasLongThread = java.util.concurrent.atomic.AtomicBoolean(false)
 
     @Before
     fun setUp() {
@@ -86,6 +88,7 @@ class AgentFlowTest {
         // The server holds nothing unless the test that needs it says otherwise, so a test that
         // runs after that one still sees an empty server.
         serverHasThread.set(false)
+        serverHasLongThread.set(false)
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -145,19 +148,30 @@ class AgentFlowTest {
                         .setResponseCode(200)
                         .setHeader("Content-Type", "application/json")
                         .setBody(
-                            if (serverHasThread.get()) {
-                                """{"object":"list","data":[{"id":"srv-1","messages":2,"started_at":1767280000,"updated_at":1767280100,"title":"what did I put on the shopping list","last_role":"assistant"}]}"""
-                            } else {
-                                """{"object":"list","data":[]}"""
+                            when {
+                                serverHasLongThread.get() ->
+                                    """{"object":"list","data":[{"id":"srv-long","messages":60,"started_at":1767280001,"updated_at":1767280060,"title":"a long conversation","last_role":"assistant"}]}"""
+                                serverHasThread.get() ->
+                                    """{"object":"list","data":[{"id":"srv-1","messages":2,"started_at":1767280000,"updated_at":1767280100,"title":"what did I put on the shopping list","last_role":"assistant"}]}"""
+                                else -> """{"object":"list","data":[]}"""
                             },
                         )
 
-                    path.contains("/memory/thread?") -> MockResponse()
-                        .setResponseCode(200)
-                        .setHeader("Content-Type", "application/json")
-                        .setBody(
-                            """{"object":"list","data":[{"id":"srv-1-b","role":"user","text":"what did I put on the shopping list","ts":1767280000},{"id":"srv-1-a","role":"assistant","text":"Bread, coffee and oat milk.","ts":1767280100}],"next_before":null}""",
-                        )
+                    path.contains("/memory/thread?") -> {
+                        val body = when {
+                            // 60 messages, newest first, served as two pages: the newest 50, then
+                            // the oldest 10 behind the cursor. That is what the app has to page.
+                            path.contains("id=srv-long") && path.contains("before=") ->
+                                threadPage(1..10, nextBefore = null)
+                            path.contains("id=srv-long") ->
+                                threadPage(11..60, nextBefore = 1767280011L)
+                            else ->
+                                """{"object":"list","data":[{"id":"srv-1-b","role":"user","text":"what did I put on the shopping list","ts":1767280000},{"id":"srv-1-a","role":"assistant","text":"Bread, coffee and oat milk.","ts":1767280100}],"next_before":null}"""
+                        }
+                        MockResponse().setResponseCode(200)
+                            .setHeader("Content-Type", "application/json")
+                            .setBody(body)
+                    }
 
                     path.endsWith("/models") -> MockResponse()
                         .setResponseCode(200)
@@ -1392,6 +1406,70 @@ class AgentFlowTest {
         compose.onAllNodesWithText("what did I put on the shopping list", substring = true).onFirst().performClick()
         compose.waitUntil(20_000) { scrollToText("Bread, coffee and oat milk.") }
         shot("88-thread-from-server")
+    }
+
+/** A page of the long thread's messages, newest first, as the server sends them. */
+    private fun threadPage(range: IntRange, nextBefore: Long?): String {
+        val rows = range.reversed().joinToString(",") { n ->
+            val role = if (n % 2 == 0) "assistant" else "user"
+            """{"id":"srv-long-$n","role":"$role","text":"line $n","ts":${1767280000L + n}}"""
+        }
+        return """{"object":"list","data":[$rows],"next_before":${nextBefore ?: "null"}}"""
+    }
+
+/**
+     * The two things a phone with nothing on it still has to get right: older messages load on
+     * request without throwing the person out of what they were reading, and the conversation that
+     * came off the server is written to the phone, so the next launch opens it from disk instead of
+     * asking again.
+     */
+    @Test
+    fun olderMessagesLoadWithoutLosingThePlace() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", name = "", sessionToken = "fi_s_testtoken") }
+        serverHasLongThread.set(true)
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = relaunch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("home-menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("home-menu").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("a long conversation", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodesWithTag("recent-row").onFirst().performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isEmpty()
+        }
+        // The newest page is on the screen, and the oldest message of that page is what sits at the
+        // top when the person scrolls up to ask for more.
+        compose.waitUntil(20_000) { scrollToText("line 60") }
+        compose.onNodeWithTag("chat").performScrollToIndex(0)
+        compose.waitUntil(10_000) { scrollToText("line 11") }
+        assertTrue(
+            "the older page should be on offer",
+            compose.onAllNodesWithTag("load-older").fetchSemanticsNodes().isNotEmpty(),
+        )
+        shot("89-before-older")
+
+        compose.onNodeWithTag("load-older").performClick()
+        compose.waitUntil(20_000) { scrollToText("line 1") }
+        // The message that was at the top before is still on the screen: loading older messages
+        // must not throw the person back to the bottom of the conversation.
+        assertTrue(
+            "loading older messages moved the conversation away from where it was",
+            compose.onAllNodesWithText("line 11", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+        shot("90-after-older")
+
+        // And the thread is on the phone now, so the next launch does not need the server for it.
+        val stored = File(ctx.filesDir, "chats/threads.json").readText()
+        assertTrue("the thread fetched from the server was not written to the phone", stored.contains("srv-long"))
+        assertTrue("the messages fetched from the server were not written to the phone", stored.contains("line 60"))
     }
 
     private fun relaunch(intent: Intent): ActivityScenario<MainActivity> {
