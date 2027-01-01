@@ -321,11 +321,16 @@ class ChatViewModel(
             }
             _state.update { s ->
                 s.copy(
-                    messages = s.messages + UiMessage(
-                        role = "error",
-                        text = Failures.refusal(e.code, e.body, settings.invite),
-                        error = true,
-                    ),
+                    // The empty assistant message the turn opened with goes: with the turn refused
+                    // there is nothing coming, and a bubble that stays empty reads as a spinner that
+                    // never resolved. Ash's own frame showed the dots still sitting above the
+                    // refusal line.
+                    messages = s.messages.filterNot { it.role == "assistant" && it.text.isBlank() } +
+                        UiMessage(
+                            role = "error",
+                            text = Failures.refusal(e.code, e.body, settings.invite),
+                            error = true,
+                        ),
                     running = false,
                     waiting = false,
                     turnFailed = true,

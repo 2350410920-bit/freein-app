@@ -19,8 +19,22 @@ $A shell wm density 440 || true
 
 $A install -r -t app/build/outputs/apk/debug/app-debug.apk || R=1
 $A install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || R=1
-$A shell am instrument -w -e class ai.freein.app.AgentFlowTest ai.freein.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.txt
+$A shell am instrument -w -e class ai.freein.app.AgentFlowTest,ai.freein.app.InsetsTest ai.freein.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.txt
 grep -q 'OK (' instrumentation.txt || R=1
+
+# The insets are checked at a second configuration, because a control that clears the system bars
+# at 393x780dp can still sit under a gesture bar at another size and density. His phone is 1080x2340;
+# the first pass above is 1080x2144 at 440, this one matches his and uses a lower density so the dp
+# viewport is a different shape too. Frames get a "-b" suffix so both sets survive.
+$A shell wm size 1080x2340
+$A shell wm density 400
+sleep 3
+$A shell am instrument -w -e class ai.freein.app.InsetsTest -e frameSuffix b ai.freein.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation-insets.txt
+grep -q 'OK (' instrumentation-insets.txt || R=1
+# back to the size the rest of this script assumes
+$A shell wm size 1080x2144
+$A shell wm density 440
+sleep 2
 
 # Pull whatever the tests wrote. This used to be a fixed list of names, which silently dropped
 # every new frame - the one taken at the moment a test failed included.

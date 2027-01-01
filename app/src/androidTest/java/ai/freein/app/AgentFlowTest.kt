@@ -62,6 +62,9 @@ class AgentFlowTest {
     private val refuseChat = java.util.concurrent.atomic.AtomicBoolean(false)
     // How many times the app asked for a session again after a refusal.
     private val claimCalls = AtomicInteger(0)
+    // The bodies the app actually posted to /chat/completions, so a test can read the wire shape
+    // rather than the Kotlin objects that produced it.
+    private val chatBodies = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     @Before
     fun setUp() {
@@ -112,6 +115,7 @@ class AgentFlowTest {
                         .setBodyDelay(15, java.util.concurrent.TimeUnit.SECONDS)
 
                     path.endsWith("/chat/completions") -> {
+                        chatBodies.add(request.body.readUtf8())
                         val body = when (chatCalls.getAndIncrement()) {
                             0 -> sse(
                                 textChunk("Reading the workspace..."),
@@ -175,6 +179,116 @@ class AgentFlowTest {
         shot("7-empty-keyboard")
     }
 
+    /**
+     * A chat with nothing in it is an empty page, not the home screen drawn inside the chat screen.
+     * Ash tapped the new-chat button, got the home hero - mascot, greeting bubble, both starter
+     * cards - under the chat's own top bar, and read it as a duplicated screen. The starters belong
+     * on home, where the person already is, so this asserts that none of home's copy is in the chat
+     * and shoots what is there instead.
+     */
+    @Test
+    fun anEmptyChatIsNotTheHomeScreen() {
+        // The route that leaves an empty transcript: get into the chat, then ask for a new one.
+        compose.onNodeWithTag("input").performTextInput("hello")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("newChat").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("newChat").performClick()
+        Thread.sleep(800)
+
+        for (home in listOf(
+            "What can I help with?",
+            "Tap something to start",
+        )) {
+            assertEquals(
+                "home copy found on an empty chat: $home",
+                0,
+                compose.onAllNodesWithText(home, substring = true).fetchSemanticsNodes().size,
+            )
+        }
+        // Home's mascot is the other half of the duplicate, and it has its own tag: a chat that
+        // draws it is drawing home.
+        assertEquals(
+            "home's mascot drawn inside the chat",
+            0,
+            compose.onAllNodesWithTag("mascot").fetchSemanticsNodes().size,
+        )
+        // The composer is the screen, so it has to be there.
+        assertTrue(compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty())
+        shot("53-chat-empty")
+    }
+
+    /**
+     * The other half of the duplicate, and the one in Ash's clip: a send that fails. His "hi", then
+     * the endpoint's refusal, and the home hero drawn underneath both - so home's body was reached
+     * on a chat that had messages in it. A failed turn keeps the transcript (the view model appends
+     * an error message and stops), so this asserts the chat still owns its body when the only thing
+     * in it is a failure.
+     */
+    @Test
+    fun aFailedSendKeepsTheChatToItself() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.endsWith("/api/app/claim") -> MockResponse().setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody("{\"ok\":true,\"token\":\"fi_s_testtoken\"}")
+                    path.endsWith("/models") -> MockResponse().setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(MODELS)
+                    // The shape his endpoint gave him: a 400 with no sentence in it, so the app has
+                    // to write one itself.
+                    path.endsWith("/chat/completions") -> MockResponse().setResponseCode(400)
+                        .setHeader("Content-Type", "text/plain")
+                        .setBody("bad request")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", name = "", sessionToken = "fi_s_testtoken") }
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = relaunch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("input").performTextInput("hi")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText("refused this request", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        // His words and the refusal are on the screen...
+        assertTrue(
+            "the message he sent is not on the screen",
+            compose.onAllNodesWithText("hi").fetchSemanticsNodes().isNotEmpty(),
+        )
+        // ...and nothing of home is.
+        assertEquals(
+            "home's mascot drawn in a chat whose only answer was a failure",
+            0,
+            compose.onAllNodesWithTag("mascot").fetchSemanticsNodes().size,
+        )
+        assertEquals(
+            "home's headline drawn in a chat whose only answer was a failure",
+            0,
+            compose.onAllNodesWithText("What can I help with?", substring = true).fetchSemanticsNodes().size,
+        )
+        // And the empty answer bubble the turn opened with is gone: with the turn refused there is
+        // nothing coming, so a "…" that stays on screen reads as a spinner that never resolved.
+        assertEquals(
+            "an empty answer bubble outlived the refusal",
+            0,
+            compose.onAllNodesWithText("…").fetchSemanticsNodes().size,
+        )
+        shot("54-chat-failed-send")
+    }
+
     /** The invite code is the door: a wrong code stops at the door, a good one opens it. */
     @Test
     fun inviteGate() {
@@ -190,7 +304,7 @@ class AgentFlowTest {
         val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
             .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
 
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
@@ -302,8 +416,9 @@ class AgentFlowTest {
     /** Lazy lists only compose what is on screen, so scroll to the node before looking for it. */
     /**
      * Home with the keyboard open, and again with it closed. The page has to give the keyboard its
-     * room: the chips step aside, the mascot shrinks, and the composer keeps its full height just
-     * above the keys. Both states are shot, because the bug was only visible in one of them.
+     * room: the mascot shrinks and the composer keeps its full height just above the keys. The
+     * starter cards that used to step aside are gone from the app, so the mascot's own height is
+     * the signal now. Both states are shot, because the bug was only visible in one of them.
      * This needs a soft keyboard on the device; with nothing but a hardware keyboard the IME never
      * opens and the open half of this test has nothing to check.
      */
@@ -312,17 +427,24 @@ class AgentFlowTest {
         val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
             .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
-        // Closed: the starters are part of an empty Home.
-        assertTrue(compose.onAllNodesWithText("Fix an error").fetchSemanticsNodes().isNotEmpty())
+        // Closed: Home is the mascot, the greeting and the composer, and nothing else competing.
+        val mascotClosed = compose.onNodeWithTag("mascot").getBoundsInRoot().let { it.bottom - it.top }
+        assertTrue(compose.onAllNodesWithText("What can I help with?").fetchSemanticsNodes().isNotEmpty())
+        assertEquals(
+            "the starter cards are back on Home",
+            0,
+            compose.onAllNodesWithText("Install freein", substring = true).fetchSemanticsNodes().size,
+        )
         shot("21-home-keyboard-closed")
 
         compose.onNodeWithTag("input").performClick()
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithText("Fix an error").fetchSemanticsNodes().isEmpty()
+            runCatching { compose.onNodeWithTag("mascot").getBoundsInRoot().let { it.bottom - it.top } < mascotClosed }
+                .getOrDefault(false)
         }
         compose.onNodeWithTag("send").assertIsDisplayed()
         compose.onNodeWithTag("input").assertIsDisplayed()
@@ -335,7 +457,8 @@ class AgentFlowTest {
 
         compose.hideKeyboard()
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithText("Fix an error").fetchSemanticsNodes().isNotEmpty()
+            runCatching { compose.onNodeWithTag("mascot").getBoundsInRoot().let { it.bottom - it.top } >= mascotClosed }
+                .getOrDefault(false)
         }
         compose.onNodeWithTag("send").assertIsDisplayed()
     }
@@ -371,7 +494,7 @@ class AgentFlowTest {
             .commit()
         val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
@@ -417,7 +540,7 @@ class AgentFlowTest {
         saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", sessionToken = "fi_s_testtoken") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("home-menu").fetchSemanticsNodes().isNotEmpty()
         }
@@ -504,9 +627,11 @@ class AgentFlowTest {
                 }
             }
         }
-        // One tap on a starter sends it and opens the chat. The composer is never involved, which
-        // is the whole point of the chip: it used to fill the field and wait for a second tap.
-        compose.onAllNodesWithText("Install freein")[0].performClick()
+        // The starter cards that used to open the chat in one tap are gone from the app, so the
+        // composer is the way in.
+        compose.onNodeWithTag("input").performTextInput("How do I install freein?")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("chat").fetchSemanticsNodes().isNotEmpty()
         }
@@ -563,7 +688,7 @@ class AgentFlowTest {
         saveSettings(ctx) { copy(invite = "", apiKey = "", name = "") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
         }
@@ -601,7 +726,7 @@ class AgentFlowTest {
         saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
         }
@@ -635,7 +760,7 @@ class AgentFlowTest {
         saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", name = "", sessionToken = "fi_s_testtoken") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
@@ -685,7 +810,7 @@ class AgentFlowTest {
         saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
         }
@@ -724,6 +849,15 @@ class AgentFlowTest {
         }
         assertTrue("no chat request was recorded", sawChat)
         assertTrue("the chat sent '${auth}' instead of the minted token", auth == "Bearer fi_s_testtoken")
+        // The wire shape, not the Kotlin objects that produced it: the gateway parses OpenAI tools
+        // and refuses the whole request when a tool has no "type". That refusal is what Ash's phone
+        // showed as "freein refused this request (HTTP 400)" on every turn that carried tools.
+        val withTools = synchronized(chatBodies) { chatBodies.filter { it.contains("\"tools\"") } }
+        assertTrue("no recorded request carried tools", withTools.isNotEmpty())
+        for (body in withTools) {
+            assertTrue("a tool went out without type 'function': $body", body.contains("\"type\":\"function\""))
+            assertTrue("a tool went out in the Anthropic shape: $body", !body.contains("input_schema"))
+        }
         // What the screen shows right after the accepted request, before any waiting: if the answer
         // never lands, this frame says what the app did instead.
         Thread.sleep(1500)
@@ -768,6 +902,17 @@ class AgentFlowTest {
      * The agent's scratch file, back to its starting contents. Two tests now approve a write to it,
      * so whichever runs second would otherwise see an empty diff and read as a broken approval.
      */
+    /**
+     * A test that wants its own launch closes the one setUp made first. Two MainActivity instances
+     * in one process leaves the Compose rule able to look at the dead one, which is how a claim test
+     * once timed out on a door that was working, and how the frame it shot showed a screen the
+     * assertions were not talking to.
+     */
+    private fun relaunch(intent: Intent): ActivityScenario<MainActivity> {
+        runCatching { scenario.close() }
+        return ActivityScenario.launch(intent)
+    }
+
     private fun seedNotes() {
         val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "workspace")
         dir.mkdirs()

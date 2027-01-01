@@ -6,10 +6,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -104,9 +101,13 @@ fun HomeScreen(
     // IME inset on one curve, so nothing jumps when the keyboard arrives.
     val density = LocalDensity.current
     val imeBottom = WindowInsets.ime.getBottom(density)
+    // With the keyboard down the IME inset is zero, and zero is not "clear of the system": the
+    // composer would sit under the gesture bar. Take whichever is taller - the keyboard already
+    // covers the navigation bar when it is up, so this never double-counts.
+    val navBottom = WindowInsets.navigationBars.getBottom(density)
     val keyboardUp = imeBottom > 0
     val imePad by animateDpAsState(
-        with(density) { imeBottom.toDp() },
+        with(density) { maxOf(imeBottom, navBottom).toDp() },
         animationSpec = tween(220),
         label = "ime",
     )
@@ -219,24 +220,6 @@ fun HomeScreen(
             if (!pat) Text("What can I help with?", color = D.ink2, fontSize = D.tSub)
         }
         Spacer(Modifier.weight(1f))
-        // The frame puts the pair just above the composer, full width, not under the subtitle.
-        // They are starters for an empty screen; once somebody is typing they are in the way.
-        AnimatedVisibility(
-            visible = !keyboardUp,
-            enter = fadeIn(tween(180)) + expandVertically(tween(180)),
-            exit = fadeOut(tween(120)) + shrinkVertically(tween(180)),
-        ) {
-            Column {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(D.gapS)) {
-                    // A starter is a message, not a suggestion: one tap sends it and opens the chat.
-                    // Filling the composer left the person to send it themselves, which is the tap
-                    // the chip was supposed to save.
-                    Chip("Install freein", Modifier.weight(1f)) { onSend("How do I install freein?") }
-                    Chip("Fix an error", Modifier.weight(1f)) { onSend("Fix an error") }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-        }
         Composer(
             value = text,
             focusRequester = composerFocus,
@@ -324,16 +307,3 @@ private fun Composer(
     }
 }
 
-@Composable
-private fun Chip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier
-            .height(D.chipH)
-            .clip(RoundedCornerShape(D.rChip))
-            .border(1.dp, D.border, RoundedCornerShape(D.rChip))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = D.ink2, fontSize = D.tLabel)
-    }
-}
