@@ -106,11 +106,6 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, token: String, name
             shake.animateTo(0f, tween(60))
         }
     }
-    val eyeDx = when {
-        busy -> lookX
-        error != null -> 0f
-        else -> ((code.length - 3) * 4f).coerceIn(-12f, 12f)
-    }
     val mood = when {
         error != null -> Mood.Surprised
         code.length == 6 && !busy -> Mood.Happy
@@ -152,7 +147,7 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, token: String, name
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(topGap))
-            MascotMark(block = markBlock, disc = markDisc, mood = mood, eyeDx = eyeDx)
+            MascotMark(block = markBlock, disc = markDisc, mood = mood)
             Spacer(Modifier.height(D.gapL))
             Text("Enter your invite", color = D.ink, fontSize = D.tH2, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(D.gapXs))
