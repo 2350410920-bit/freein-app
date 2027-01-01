@@ -147,6 +147,10 @@ class AnswerLookTest {
             "agent activity must not be in the conversation at all",
             compose.onAllNodesWithTag("activity-read_file").fetchSemanticsNodes().isEmpty(),
         )
+        assertTrue(
+            "a one-question conversation must not carry a sponsor line",
+            compose.onAllNodesWithTag("sponsored").fetchSemanticsNodes().isEmpty(),
+        )
         shot("70-turn-closed")
 
         // 2. One small line under the answer opens this turn's steps, at reading size.
