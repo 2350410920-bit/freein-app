@@ -406,8 +406,7 @@ class AgentFlowTest {
         // about how the account got in, and a leftover key from whichever test ran before it would
         // answer "API key" instead. The invite is seeded so the door is already open.
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val store = SettingsStore(ctx)
-        store.save(store.load().copy(invite = "GOODCD", apiKey = "", sessionToken = "fi_s_testtoken"))
+        saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", sessionToken = "fi_s_testtoken") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = ActivityScenario.launch(intent)
@@ -545,7 +544,7 @@ class AgentFlowTest {
     @Test
     fun pasteTakesSixCharactersAndClearsTheError() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        SettingsStore(ctx).save(SettingsStore(ctx).load().copy(invite = "", apiKey = "", name = ""))
+        saveSettings(ctx) { copy(invite = "", apiKey = "", name = "") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = ActivityScenario.launch(intent)
@@ -584,8 +583,7 @@ class AgentFlowTest {
     fun aRefusalIsASentenceAndTheSessionIsRenewedOnce() {
         refuseChat.set(true)
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val store = SettingsStore(ctx)
-        store.save(store.load().copy(invite = "GOODCD", apiKey = "", name = "", sessionToken = "fi_s_testtoken"))
+        saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", name = "", sessionToken = "fi_s_testtoken") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = ActivityScenario.launch(intent)
@@ -622,7 +620,7 @@ class AgentFlowTest {
     @Test
     fun aClaimedSessionChats() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        SettingsStore(ctx).save(SettingsStore(ctx).load().copy(invite = "", apiKey = "", name = "", sessionToken = ""))
+        saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = ActivityScenario.launch(intent)
@@ -640,6 +638,9 @@ class AgentFlowTest {
             shot("32-claim-stuck")
             throw e
         }
+        // The claim reached the mock at all: without this a claim sent to the wrong URL shows up
+        // as a screen that never clears, which says nothing about why.
+        assertTrue("the claim never reached the mock", claimCalls.get() >= 1)
         // The claim minted a token and the app kept it.
         val stored = SettingsStore(ctx).load()
         assertTrue("the claim's token was not stored", stored.sessionToken == "fi_s_testtoken")
@@ -663,6 +664,17 @@ class AgentFlowTest {
         }
         assertTrue("no chat request was recorded", sawChat)
         assertTrue("the chat sent '${auth}' instead of the minted token", auth == "Bearer fi_s_testtoken")
+    }
+
+    /**
+     * Settings for one test, with the mock's address pinned in the store as well as on the launch
+     * intent. The invite screen claims against the saved base URL, not the launch extra, so a store
+     * left on the production URL would send the claim to the real endpoint and read back as
+     * "Could not reach freein" instead of exercising the mock.
+     */
+    private fun saveSettings(ctx: Context, edit: AppSettings.() -> AppSettings) {
+        val store = SettingsStore(ctx)
+        store.save(store.load().copy(baseUrl = server.url("/v1").toString()).edit())
     }
 
     private fun shot(name: String) {
