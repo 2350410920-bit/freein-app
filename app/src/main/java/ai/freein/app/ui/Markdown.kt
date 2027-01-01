@@ -376,14 +376,22 @@ private fun MdCodeBlock(code: String) {
  * so a table on a phone reads down the page instead of being a scrollbar with numbers in it. Rows
  * stay together: a row is never split across the page break or the block boundary.
  */
+/**
+ * Whether a table has to be laid out as one block per row instead of columns: more than four
+ * columns, or a width that would not fit the screen (each column costs its longest cell).
+ */
+internal fun tableNeedsRows(header: List<String>, rows: List<List<String>>): Boolean {
+    val cols = header.size
+    val longest = (0 until cols).maxOfOrNull { c ->
+        (listOf(header.getOrNull(c) ?: "") + rows.map { it.getOrNull(c) ?: "" }).maxOfOrNull { it.length } ?: 0
+    } ?: 0
+    return cols > 4 || cols * 10 + longest * 7 > 300
+}
+
 @Composable
 private fun MdTable(table: MdBlock.Table, color: Color, body: androidx.compose.ui.unit.TextUnit) {
     val cols = table.header.size
-    val longest = (0 until cols).maxOfOrNull { c ->
-        (listOf(table.header.getOrNull(c) ?: "") + table.rows.map { it.getOrNull(c) ?: "" }).maxOfOrNull { it.length } ?: 0
-    } ?: 0
-    val tooWide = cols * 10 + longest * 7 > 300
-    if (cols > 4 || tooWide) {
+    if (tableNeedsRows(table.header, table.rows)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.testTag("table-rows")) {
             table.rows.forEach { row ->
                 Column(modifier = Modifier.fillMaxWidth().testTag("table-row")) {
