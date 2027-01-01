@@ -31,7 +31,7 @@ data class AppSettings(
         tool == "run_shell" -> askShell
         else -> false
     }
-}
+
     companion object {
         const val DEFAULT_BASE_URL = "https://freein-ai.pages.dev/v1"
         const val DEFAULT_MODEL = "auto"
