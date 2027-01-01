@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -338,6 +339,44 @@ class AgentFlowTest {
             compose.onAllNodesWithText("Signed in with an invite code").fetchSemanticsNodes().isNotEmpty(),
         )
         shot("71b-settings-code-signed-in")
+    }
+
+    /**
+     * The motion, as frames. A 90ms scale change is not something a still frame proves on its own,
+     * so the pressed frame is taken with the finger still down - down(), a beat, shot, then up() -
+     * and the transition frames are taken mid-flight and again once the screen has settled.
+     */
+    @Test
+    fun motionShots() {
+        // Held down, before the tap is released: the control is scaled and its fill has stepped.
+        compose.onNodeWithTag("home-menu").performTouchInput { down(center) }
+        Thread.sleep(120)
+        shot("55-pressed")
+        compose.onNodeWithTag("home-menu").performTouchInput { up() }
+        // The sheet is composed the moment it starts arriving, so this frame is mid-slide.
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("56-sheet-arriving")
+        Thread.sleep(700)
+        shot("56b-sheet-settled")
+        compose.onNodeWithTag("recent-scrim").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isEmpty()
+        }
+
+        // Settings, mid-arrival and settled.
+        compose.onNodeWithTag("home-avatar").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("57-settings-arriving")
+        Thread.sleep(700)
+        shot("57b-settings-settled")
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("home-avatar").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     /** The invite code is the door: a wrong code stops at the door, a good one opens it. */
