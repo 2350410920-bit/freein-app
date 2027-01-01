@@ -170,6 +170,11 @@ class AnswerLookTest {
             "the opened step has to show its output",
             compose.onAllNodesWithTag("tool-detail", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
         )
+        // Scroll the opened steps into view before the frame: the door sits at the bottom of a long
+        // answer, so the steps it just opened are below the fold.
+        compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("activity-read_file"))
+        compose.waitForIdle()
+        Thread.sleep(400)
         shot("71-turn-open")
         compose.onAllNodesWithTag("turn-activity").onLast().performClick()
 

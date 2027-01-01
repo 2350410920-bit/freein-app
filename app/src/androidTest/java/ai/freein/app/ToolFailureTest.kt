@@ -153,6 +153,9 @@ class ToolFailureTest {
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag("tool-failed", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("activity-read_file"))
+        compose.waitForIdle()
+        Thread.sleep(400)
         compose.onAllNodesWithTag("tool-failed", useUnmergedTree = true)[0].assertIsDisplayed()
         shot("84-failed-step")
     }
