@@ -10,6 +10,14 @@ android {
     compileSdk = 34
 
     defaultConfig {
+        // The OAuth client's audience, from the endpoint lane's Google console setup. Empty in a
+        // build that has not been given one, and the app then keeps Google sign-in out of Settings
+        // rather than opening a picker whose token nothing would accept.
+        buildConfigField(
+            "String",
+            "GOOGLE_SERVER_CLIENT_ID",
+            "\"" + ((project.findProperty("freein.googleServerClientId") as String?) ?: "") + "\"",
+        )
         applicationId = "ai.freein.app"
         minSdk = 26
         targetSdk = 34
@@ -49,14 +57,6 @@ android {
     kotlinOptions { jvmTarget = "17" }
     // BuildConfig carries the app version, which the web shell reports in its user agent.
     buildFeatures { compose = true; buildConfig = true }
-    // The OAuth client's audience, from the endpoint lane's Google console setup. Empty in a build
-    // that has not been given one, and the app then says Google sign-in is not configured here
-    // rather than opening a picker whose token nothing would accept.
-    buildConfigField(
-        "String",
-        "GOOGLE_SERVER_CLIENT_ID",
-        "\"" + ((project.findProperty("freein.googleServerClientId") as String?) ?: "") + "\"",
-    )
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
