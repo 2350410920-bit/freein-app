@@ -156,9 +156,18 @@ class AgentFlowTest {
         server.start()
 
         // The app will not open without an accepted code, so the flow tests start from one.
+        // The approval flow is what several of these tests exist to prove, and the app now runs
+        // steps without asking unless it is told to ask. So this suite asks: auto-approve off and
+        // both switches on. The default - a step that runs with no dialog - is proved in
+        // AnswerLookTest, on the same real screen.
         ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("freein", Context.MODE_PRIVATE)
-            .edit().putString("invite", "TEST-INVITE").apply()
+            .edit()
+            .putString("invite", "TEST-INVITE")
+            .putBoolean("autoApprove", false)
+            .putBoolean("askWrite", true)
+            .putBoolean("askShell", true)
+            .apply()
 
         val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())

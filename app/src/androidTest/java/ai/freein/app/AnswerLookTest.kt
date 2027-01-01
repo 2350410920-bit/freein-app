@@ -79,6 +79,14 @@ class AnswerLookTest {
                                 textChunk("Let me look."),
                                 labelledToolCall("call_1", "read_file", """{"path":"notes.txt"}""", modelLabel),
                             )
+                            1 -> sse(
+                                labelledToolCall(
+                                    "call_2",
+                                    "write_file",
+                                    """{"path":"notes.txt","content":"Shopping list\n- coffee\n- oat milk\n- bread\n"}""",
+                                    "เพิ่มขนมปังในรายการ",
+                                ),
+                            )
                             else -> sse(textChunk(ANSWER))
                         }.let { body ->
                             MockResponse()
@@ -94,6 +102,12 @@ class AnswerLookTest {
         }
         server.start()
 
+        val workspace = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "workspace")
+        workspace.mkdirs()
+        File(workspace, "notes.txt").writeText("Shopping list\n- coffee\n- oat milk\n")
+
+        // Defaults, untouched: auto-approve is on, so a step that changes a file must run with no
+        // dialog at all. This suite is where that default is proved on a real screen.
         ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("freein", Context.MODE_PRIVATE)
             .edit().putString("invite", "TEST-INVITE").apply()
@@ -170,6 +184,23 @@ class AnswerLookTest {
         assertTrue(
             "the app has to opt in to labels on every request",
             labelHeaders.isNotEmpty() && labelHeaders.all { it == "1" },
+        )
+        // The write ran by itself: no dialog was ever shown, and the file on disk is changed. This
+        // is the auto-approve default proved end to end rather than only in the setting's logic.
+        assertTrue(
+            "auto-approve is on by default, so no approval dialog should ever appear",
+            compose.onAllNodesWithTag("approve").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "the write should have happened without a prompt",
+            File(
+                File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "workspace"),
+                "notes.txt",
+            ).readText().contains("- bread"),
+        )
+        assertTrue(
+            "the write is a line of its own, collapsed like the read",
+            compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty(),
         )
 
         compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("code-block"))
