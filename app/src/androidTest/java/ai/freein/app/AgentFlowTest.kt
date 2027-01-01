@@ -628,9 +628,12 @@ class AgentFlowTest {
         // No display name: the avatar has to be the mascot's face, not an empty ring. This asserts
         // it rather than leaving it to the frame: a 0x0 canvas renders nothing and no green run
         // would have said so.
+        // The unmerged tree: the avatar is a clickable Box, which merges its children's semantics,
+        // so the face's tag is not visible from the merged tree at all.
         assertTrue(
             "the avatar drew no face for an account with no name",
-            compose.onAllNodesWithTag("home-avatar-face").fetchSemanticsNodes().isNotEmpty(),
+            compose.onAllNodesWithTag("home-avatar-face", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty(),
         )
         shot("27-home-no-name")
         compose.onNodeWithTag("input").performTextInput("say hello")
