@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.freein.app.ui.RecentThread
 
 /**
  * Frame "3b - Recent chats": a sheet over Home with a grabber, the title "Recent" and one row per
@@ -32,7 +33,7 @@ import androidx.compose.ui.unit.sp
  */
 @Composable
 fun RecentChatsSheet(
-    titles: List<String>,
+    threads: List<RecentThread>,
     onPick: (String) -> Unit,
     onStart: () -> Unit,
     onDismiss: () -> Unit,
@@ -69,7 +70,7 @@ fun RecentChatsSheet(
                 modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp),
             )
             Box(Modifier.fillMaxWidth().height(1.dp).background(D.divider))
-            if (titles.isEmpty()) {
+            if (threads.isEmpty()) {
                 // An empty sheet is a first screen, not a dead end: the mark, one line and the way
                 // out of here, which puts the cursor in the composer.
                 Column(
@@ -96,7 +97,7 @@ fun RecentChatsSheet(
                     }
                 }
             }
-            titles.forEach { t ->
+            threads.forEach { t ->
                 // A row is a control too, so it answers the finger the same way the buttons do.
                 val rowInteraction = remember { MutableInteractionSource() }
                 Row(
@@ -104,11 +105,11 @@ fun RecentChatsSheet(
                         .fillMaxWidth()
                         .height(53.dp)
                         .pressFeedback(rowInteraction, pressedScale = 0.99f)
-                        .clickable(interactionSource = rowInteraction, indication = null) { onPick(t) }
+                        .clickable(interactionSource = rowInteraction, indication = null) { onPick(t.id) }
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(t, color = D.ink, fontSize = D.tBody, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(t.title, color = D.ink, fontSize = D.tBody, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(D.gapS))
                     Text("›", color = D.ink3, fontSize = 16.sp)
                 }

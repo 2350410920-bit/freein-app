@@ -384,7 +384,15 @@ class AgentFlowTest {
             compose.onAllNodesWithText("read notes.txt and add bread", substring = true).fetchSemanticsNodes().isNotEmpty(),
         )
         shot("85-recent-after-restart")
-        compose.onNodeWithTag("recent-scrim").performClick()
+        // The row has to open that conversation, not just name it. Nothing is on the screen behind
+        // the sheet, so the one match is the row itself.
+        compose.onAllNodesWithText("read notes.txt and add bread", substring = true).onFirst().performClick()
+        compose.waitUntil(20_000) { scrollToText("Done. notes.txt now has bread") }
+        assertTrue(
+            "the reopened conversation does not have the question in it",
+            scrollToText("read notes.txt and add bread to my list"),
+        )
+        shot("86-reopened-from-recent")
     }
 
     /**

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.freein.app.ui.Manrope
+import ai.freein.app.ui.RecentThread
 import kotlinx.coroutines.launch
 import ai.freein.app.ui.Freein
 
@@ -71,7 +72,8 @@ fun HomeScreen(
     userName: String,
     onSend: (String) -> Boolean,
     onOpenSettings: () -> Unit,
-    recentTitles: List<String> = emptyList(),
+    recent: List<RecentThread> = emptyList(),
+    onOpenThread: (String) -> Unit = {},
 ) {
     // The composer's text survives a rotation: it is the only copy of what was typed.
     var text by rememberSaveable { mutableStateOf("") }
@@ -255,8 +257,10 @@ fun HomeScreen(
         exit = fadeOut(tween(120)) + slideOutVertically(tween(160)) { full -> full / 2 },
     ) {
         RecentChatsSheet(
-            titles = recentTitles,
-            onPick = { t -> sheet = false; onSend(t) },
+            threads = recent,
+            // A row opens that conversation. It used to send its title as a message, which with a
+            // real store behind it would have answered a question nobody asked.
+            onPick = { id -> sheet = false; onOpenThread(id) },
             onStart = { sheet = false; focusComposer = true },
             onDismiss = { sheet = false },
         )
