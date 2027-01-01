@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -255,13 +256,15 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, token: String, name
         }
 
         val enabled = code.length == 6 && !busy
+        val submitInteraction = remember { MutableInteractionSource() }
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(D.buttonH)
+                .pressFeedback(submitInteraction)
                 .clip(RoundedCornerShape(D.rButton))
                 .background(if (enabled) D.ink else D.surface)
-                .clickable(enabled = enabled) { submit() }
+                .clickable(interactionSource = submitInteraction, indication = null, enabled = enabled) { submit() }
                 .testTag("invite-submit"),
             contentAlignment = Alignment.Center,
         ) {

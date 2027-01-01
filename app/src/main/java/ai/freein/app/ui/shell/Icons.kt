@@ -3,13 +3,19 @@ package ai.freein.app.ui.shell
 import ai.freein.app.ui.Allura
 import ai.freein.app.ui.Manrope
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,13 +46,25 @@ fun FloatButton(
     size: Dp = D.float,
     content: @Composable () -> Unit,
 ) {
+    // The interaction source is shared with clickable on purpose: pressFeedback reads the same one
+    // the tap goes through, so the scale starts on the finger going down and not on release.
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val fill by animateColorAsState(
+        targetValue = if (pressed) D.surfacePressed else D.surface,
+        animationSpec = tween(durationMillis = 90),
+        label = "float-fill",
+    )
     Box(
         Modifier
             .size(size)
+            .pressFeedback(interaction)
             .clip(CircleShape)
-            .background(D.surface)
+            .background(fill)
             .testTag(tag)
-            .clickable { onClick() },
+            // No ripple: on a borderless circle the platform's ink reads as a glow, and the fill
+            // plus the scale already say the tap landed.
+            .clickable(interactionSource = interaction, indication = null) { onClick() },
         contentAlignment = Alignment.Center,
     ) { content() }
 }

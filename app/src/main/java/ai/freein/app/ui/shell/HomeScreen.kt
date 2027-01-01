@@ -1,6 +1,8 @@
 package ai.freein.app.ui.shell
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -9,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -235,7 +238,14 @@ fun HomeScreen(
         )
         Spacer(Modifier.height(D.gapM))
     }
-    if (sheet) {
+    // The sheet slides up from the edge it is attached to and fades in behind it: 200ms up, 140ms
+    // down. It has to stay composed while it leaves, which is what AnimatedVisibility is for - a
+    // plain if() would make it vanish mid-gesture.
+    AnimatedVisibility(
+        visible = sheet,
+        enter = fadeIn(tween(140)) + slideInVertically(tween(200)) { full -> full / 2 },
+        exit = fadeOut(tween(120)) + slideOutVertically(tween(160)) { full -> full / 2 },
+    ) {
         RecentChatsSheet(
             titles = recentTitles,
             onPick = { t -> sheet = false; onSend(t) },
@@ -289,13 +299,15 @@ private fun Composer(
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("input"),
             )
         }
+        val sendInteraction = remember { MutableInteractionSource() }
         Box(
             Modifier
                 .size(D.sendSize)
+                .pressFeedback(sendInteraction, pressedScale = 0.92f)
                 .clip(CircleShape)
                 .background(D.ink)
                 .testTag("send")
-                .clickable {
+                .clickable(interactionSource = sendInteraction, indication = null) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onSend()
                 },

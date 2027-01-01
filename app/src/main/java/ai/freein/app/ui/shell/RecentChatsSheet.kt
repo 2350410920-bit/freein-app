@@ -2,6 +2,7 @@ package ai.freein.app.ui.shell
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,12 +80,14 @@ fun RecentChatsSheet(
                     Spacer(Modifier.height(14.dp))
                     Text("No chats yet", color = D.ink, fontSize = D.tBody, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(16.dp))
+                    val startInteraction = remember { MutableInteractionSource() }
                     Box(
                         Modifier
                             .height(44.dp)
+                            .pressFeedback(startInteraction)
                             .clip(RoundedCornerShape(D.rButton))
                             .background(D.ink)
-                            .clickable { onStart() }
+                            .clickable(interactionSource = startInteraction, indication = null) { onStart() }
                             .padding(horizontal = 20.dp)
                             .testTag("recent-start"),
                         contentAlignment = Alignment.Center,
@@ -93,11 +97,14 @@ fun RecentChatsSheet(
                 }
             }
             titles.forEach { t ->
+                // A row is a control too, so it answers the finger the same way the buttons do.
+                val rowInteraction = remember { MutableInteractionSource() }
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .height(53.dp)
-                        .clickable { onPick(t) }
+                        .pressFeedback(rowInteraction, pressedScale = 0.99f)
+                        .clickable(interactionSource = rowInteraction, indication = null) { onPick(t) }
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

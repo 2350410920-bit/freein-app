@@ -1,7 +1,13 @@
 package ai.freein.app.ui.shell
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,7 +48,17 @@ fun ShellScreen(
     // built with: a display name saved in Settings has to show up here without a restart, and the
     // value passed in is only the one the app started with.
     val shownName = state.settings.name.ifBlank { userName }
-    Crossfade(targetState = surface, label = "shell") { s ->
+    // Home, chat and settings arrive rather than appear: the new surface fades in over 170ms while
+    // rising a few dp, and the old one fades out under it in 120ms. Shorter than the wait a person
+    // notices, and it never moves a control they are about to press - the header stays where it was.
+    AnimatedContent(
+        targetState = surface,
+        transitionSpec = {
+            (fadeIn(tween(170)) + slideInVertically(tween(170)) { full -> full / 90 })
+                .togetherWith(fadeOut(tween(120)) + slideOutVertically(tween(120)) { full -> -full / 120 })
+        },
+        label = "shell",
+    ) { s ->
         when (s) {
             "chat" -> ChatScreen(
                 vm,

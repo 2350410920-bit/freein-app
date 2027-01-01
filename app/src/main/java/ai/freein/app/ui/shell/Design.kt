@@ -13,6 +13,9 @@ object D {
     // surfaces
     val bg = Color(0xFF0B0B0B)        // page
     val surface = Color(0xFF141414)   // cards, composer, code block, settings rows, disabled button, user bubble
+    // The pressed state of a floating control. A borderless filled circle has no edge to light up,
+    // so the press shows as the fill stepping one shade toward the page's own light.
+    val surfacePressed = Color(0xFF1E1E1E)
     val border = Color(0xFF262626)    // chip and outline-button stroke, sign-out stroke
     val divider = Color(0xFF1D1D1D)   // rules inside the settings card
     val ring = Color(0xFF232323)      // the mascot's orbit rings
