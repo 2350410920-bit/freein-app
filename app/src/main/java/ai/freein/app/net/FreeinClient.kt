@@ -9,7 +9,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -19,6 +23,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
@@ -97,6 +102,20 @@ private data class ToolCallDelta(
 
 @Serializable
 private data class FunctionDelta(val name: String? = null, val arguments: String? = null)
+
+/** One conversation as the server's memory lists it: enough for Recent without fetching a thread. */
+data class ServerThread(
+    val id: String,
+    val title: String,
+    val messages: Int,
+    val updatedAt: Long,
+)
+
+/** One message as the server's memory holds it. The id is the one the phone generated. */
+data class ServerMessage(val id: String, val role: String, val text: String, val ts: Long)
+
+/** A page of one thread: newest first, with the cursor for the next older page. */
+data class ThreadPage(val messages: List<ServerMessage>, val nextBefore: Long?)
 
 /**
  * Talks to any OpenAI-compatible endpoint. Nothing is hard-coded beyond the URL the user
@@ -233,6 +252,110 @@ class FreeinClient {
      * its one-line heading in the language the person reads. Not translated afterwards - the
      * model's line is used as it comes.
      */
+
+    /**
+     * Writes one message to the server's memory.
+     *
+     * The id is generated on the phone and kept in the local store, so the phone and the server
+     * name the same message. That is what makes the write safe to retry: the server keeps the id
+     * and answers {"created":false,"duplicate":true} for one it already has, so a connection that
+     * drops after the write landed cannot put the turn in twice. A message with no thread lands in
+     * a thread called main, so nothing sent from here is ever unreadable.
+     */
+    suspend fun appendMemory(
+        settings: AppSettings,
+        id: String,
+        thread: String,
+        role: String,
+        text: String,
+        ts: Long,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("id", id)
+            put("thread", thread)
+            put("role", role)
+            put("text", text)
+            put("ts", ts)
+        }
+        val request = Request.Builder()
+            .url(endpoint(settings.baseUrl, "memory/append"))
+            .header("Authorization", "Bearer ${Session.credential(settings.apiKey, settings.sessionToken)}")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw HttpRefusal(response.code, body)
+            true
+        }
+    }
+
+    /** The conversations the server holds, newest activity first, for Recent. */
+    suspend fun memoryThreads(settings: AppSettings): List<ServerThread> = withContext(Dispatchers.IO) {
+        val root = runCatching { json.parseToJsonElement(get(settings, "memory/threads")).jsonObject }.getOrNull()
+            ?: return@withContext emptyList()
+        (root["data"] as? JsonArray).orEmpty().mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val id = o.str("id") ?: return@mapNotNull null
+            ServerThread(
+                id = id,
+                title = o.str("title").orEmpty(),
+                messages = (o.num("messages") ?: 0L).toInt(),
+                updatedAt = o.num("updated_at") ?: 0L,
+            )
+        }
+    }
+
+    /**
+     * One thread's messages, newest first. [before] is the cursor from the previous page, which is
+     * a timestamp rather than an offset, so a message arriving mid-read cannot shift what the next
+     * page contains. A null [ThreadPage.nextBefore] means the thread is exhausted.
+     */
+    suspend fun memoryThread(
+        settings: AppSettings,
+        id: String,
+        before: Long? = null,
+        limit: Int = 50,
+    ): ThreadPage = withContext(Dispatchers.IO) {
+        val path = buildString {
+            append("memory/thread?id=").append(URLEncoder.encode(id, "UTF-8"))
+            append("&limit=").append(limit)
+            if (before != null) append("&before=").append(before)
+        }
+        val root = runCatching { json.parseToJsonElement(get(settings, path)).jsonObject }.getOrNull()
+            ?: return@withContext ThreadPage(emptyList(), null)
+        // "data" is what the list endpoints use; the thread endpoint has also answered with
+        // "messages" while it was being built, so both are read rather than one guessed at.
+        val rows = (root["data"] as? JsonArray) ?: (root["messages"] as? JsonArray) ?: JsonArray(emptyList())
+        val messages = rows.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            ServerMessage(
+                id = o.str("id").orEmpty(),
+                role = o.str("role").orEmpty(),
+                text = o.str("text").orEmpty(),
+                ts = o.num("ts") ?: 0L,
+            )
+        }
+        ThreadPage(messages, root.num("next_before"))
+    }
+
+    /** A GET that returns the body, or throws [HttpRefusal] with the endpoint's own sentence in it. */
+    private fun get(settings: AppSettings, path: String): String {
+        val request = Request.Builder()
+            .url(endpoint(settings.baseUrl, path))
+            .header("Authorization", "Bearer ${Session.credential(settings.apiKey, settings.sessionToken)}")
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw HttpRefusal(response.code, body)
+            return body
+        }
+    }
+
+    private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+    private fun JsonObject.num(key: String): Long? = (this[key] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+
     private fun language(): String =
         java.util.Locale.getDefault().language.ifBlank { "en" }
 

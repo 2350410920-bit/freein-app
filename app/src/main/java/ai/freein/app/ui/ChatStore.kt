@@ -27,6 +27,8 @@ data class StoredMessage(
     val text: String,
     val error: Boolean = false,
     val stopped: Boolean = false,
+    /** The server has this message. Kept here so a relaunch does not send it a second time. */
+    val synced: Boolean = false,
 )
 
 @Serializable
