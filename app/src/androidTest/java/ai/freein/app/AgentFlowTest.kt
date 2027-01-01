@@ -76,6 +76,9 @@ class AgentFlowTest {
     private val claimBodies = java.util.Collections.synchronizedList(mutableListOf<String>())
     // Every write the app sent to the server's memory, so a test can read back what went up.
     private val appendBodies = java.util.Collections.synchronizedList(mutableListOf<String>())
+    // Whether the server holds a conversation. Off by default, so every other test sees the same
+    // empty Recent it always saw; the read-back test turns it on to say what the server has.
+    private val serverHasThread = java.util.concurrent.atomic.AtomicBoolean(false)
 
     @Before
     fun setUp() {
@@ -139,7 +142,11 @@ class AgentFlowTest {
                         .setResponseCode(200)
                         .setHeader("Content-Type", "application/json")
                         .setBody(
-                            """{"object":"list","data":[{"id":"srv-1","messages":2,"started_at":1767280000,"updated_at":1767280100,"title":"what did I put on the shopping list","last_role":"assistant"}]}""",
+                            if (serverHasThread.get()) {
+                                """{"object":"list","data":[{"id":"srv-1","messages":2,"started_at":1767280000,"updated_at":1767280100,"title":"what did I put on the shopping list","last_role":"assistant"}]}"""
+                            } else {
+                                """{"object":"list","data":[]}"""
+                            },
                         )
 
                     path.contains("/memory/thread?") -> MockResponse()
@@ -1348,6 +1355,8 @@ class AgentFlowTest {
     fun theConversationComesBackFromTheServerWhenThePhoneHasNothing() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", name = "", sessionToken = "fi_s_testtoken") }
+        // The conversation exists on the server and nowhere else.
+        serverHasThread.set(true)
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = relaunch(intent)
