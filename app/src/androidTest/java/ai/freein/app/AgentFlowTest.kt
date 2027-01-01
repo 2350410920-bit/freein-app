@@ -342,6 +342,32 @@ class AgentFlowTest {
     }
 
     /**
+     * The three candidate marks for the menu button, each in the real header at Ash's size, so he
+     * picks from frames rather than from a description. The mark is a saved setting, which is why
+     * this can come from one build.
+     */
+    @Test
+    fun menuMarks() {
+        for (kind in listOf("cards", "grid", "chevron")) {
+            val ctx = ApplicationProvider.getApplicationContext<Context>()
+            saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", sessionToken = "fi_s_testtoken") }
+            ctx.getSharedPreferences("freein", Context.MODE_PRIVATE)
+                .edit().putString("menu_mark", kind).apply()
+            val intent = Intent(ctx, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+            scenario = relaunch(intent)
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithTag("home-menu").fetchSemanticsNodes().isNotEmpty()
+            }
+            Thread.sleep(600)
+            shot("70-menu-$kind")
+        }
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("freein", Context.MODE_PRIVATE)
+            .edit().remove("menu_mark").apply()
+    }
+
+    /**
      * The motion, as frames. A 90ms scale change is not something a still frame proves on its own,
      * so the pressed frame is taken with the finger still down - down(), a beat, shot, then up() -
      * and the transition frames are taken mid-flight and again once the screen has settled.

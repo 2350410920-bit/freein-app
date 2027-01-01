@@ -139,8 +139,14 @@ fun HomeScreen(
             // The menu button opens the recent chats sheet itself, and the avatar opens Settings.
             // The panel that used to drop down from the button pushed the whole page down by its
             // own height and then asked for a second tap to reach anything.
+            // Which mark sits in this button is read from the saved settings, so the three candidates
+            // can be photographed from one build at Ash's own size and he picks from the frames
+            // instead of from a description. The default is the cards.
+            val menuMark = androidx.compose.ui.platform.LocalContext.current
+                .getSharedPreferences("freein", android.content.Context.MODE_PRIVATE)
+                .getString("menu_mark", "cards") ?: "cards"
             FloatButton(onClick = { sheet = true }, tag = "home-menu") {
-                StackGlyph(D.ink)
+                MenuMark(D.ink, menuMark)
             }
             Spacer(Modifier.weight(1f))
             Wordmark()

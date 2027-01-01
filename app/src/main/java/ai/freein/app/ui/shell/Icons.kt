@@ -100,6 +100,71 @@ fun StackGlyph(color: Color, size: Dp = D.floatGlyph, stroke: Dp = 1.6.dp) {
     }
 }
 
+/**
+ * Mark idea 2: a grid of four rounded squares with the first one filled. The idea is "everything
+ * that is here" - a launcher's grid rather than a list, which is what the button opens.
+ */
+@Composable
+fun GridGlyph(color: Color, size: Dp = D.floatGlyph, stroke: Dp = 1.8.dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val s = stroke.toPx()
+        val gap = w * 0.14f
+        val cell = (w - gap) / 2f
+        val r = androidx.compose.ui.geometry.CornerRadius(cell * 0.34f, cell * 0.34f)
+        // filled top-left, stroked elsewhere: one weight of ink either way, no second colour
+        drawRoundRect(color, Offset(0f, 0f), androidx.compose.ui.geometry.Size(cell, cell), r)
+        for (corner in listOf(
+            Offset(cell + gap, 0f),
+            Offset(0f, cell + gap),
+            Offset(cell + gap, cell + gap),
+        )) {
+            drawRoundRect(
+                color = color,
+                topLeft = corner,
+                size = androidx.compose.ui.geometry.Size(cell, cell),
+                cornerRadius = r,
+                style = Stroke(s),
+            )
+        }
+    }
+}
+
+/**
+ * Mark idea 3: a chevron pointing down. The idea is "open what is below" - the sheet this button
+ * brings up comes from the bottom edge, and a chevron is that direction without drawing a list.
+ */
+@Composable
+fun DownChevronGlyph(color: Color, size: Dp = D.floatGlyph, stroke: Dp = 2.dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val s = stroke.toPx()
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.18f, h * 0.34f)
+            lineTo(w * 0.5f, h * 0.66f)
+            lineTo(w * 0.82f, h * 0.34f)
+        }
+        drawPath(
+            path,
+            color,
+            style = Stroke(s, cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round),
+        )
+    }
+}
+
+/** Which mark the menu button carries. The default is the cards; the others exist so Ash can pick. */
+@Composable
+fun MenuMark(color: Color, kind: String) {
+    when (kind) {
+        "grid" -> GridGlyph(color)
+        "chevron" -> DownChevronGlyph(color)
+        else -> StackGlyph(color)
+    }
+}
+
 /** A chevron pointing left, drawn as two lines like the frame's back button. */
 @Composable
 fun ChevronLeft(color: Color, size: Dp = 16.dp, stroke: Dp = 1.5.dp) {
