@@ -242,6 +242,9 @@ fun ChatScreen(
                 val lastAnswerIndex = state.messages.indexOfLast { it.role == "assistant" }
                 val turnFinished = !state.running && !state.waiting && !state.turnFailed
                 itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
+                    // Is this the last bubble of its turn? The door hangs there and nowhere else.
+                    val isTurnTail = state.messages.drop(index + 1)
+                        .none { it.turnId == message.turnId && it.role == "assistant" }
                     val finishedAnswer = message.role == "assistant" &&
                         !message.error &&
                         !message.stopped &&
@@ -250,7 +253,10 @@ fun ChatScreen(
                     MessageBubble(
                         message,
                         // The calls this answer came from, shown only if someone opens them.
-                        activity = if (message.turnId.isBlank()) emptyList()
+                        // One door per turn, on the answer that turn ended with: a turn can leave
+                        // more than one assistant bubble behind (a "let me look" before the tool
+                        // calls), and a door on each of them is the same list twice.
+                        activity = if (message.turnId.isBlank() || !isTurnTail) emptyList()
                         else state.activity.filter { it.turnId == message.turnId },
                         sponsored = finishedAnswer,
                         // Only the answer that is still arriving is drawn as it grows; everything

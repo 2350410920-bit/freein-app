@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -155,7 +156,7 @@ class AnswerLookTest {
                 compose.onAllNodesWithTag("turn-activity").fetchSemanticsNodes().isNotEmpty()
             }.getOrDefault(false)
         }
-        compose.onNodeWithTag("turn-activity").performClick()
+        compose.onAllNodesWithTag("turn-activity").onLast().performClick()
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag("activity-read_file").fetchSemanticsNodes().isNotEmpty()
         }
@@ -170,7 +171,7 @@ class AnswerLookTest {
             compose.onAllNodesWithTag("tool-detail", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
         )
         shot("71-turn-open")
-        compose.onNodeWithTag("turn-activity").performClick()
+        compose.onAllNodesWithTag("turn-activity").onLast().performClick()
 
         // 3. The answer: bold without asterisks, a wide table as rows, the command as a card.
         compose.waitUntil(30_000) {
@@ -220,7 +221,7 @@ class AnswerLookTest {
         }
         // Open it once, outside the retry: a click inside the loop toggles the door shut again on
         // every failed attempt.
-        compose.onNodeWithTag("turn-activity").performClick()
+        compose.onAllNodesWithTag("turn-activity").onLast().performClick()
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty()
         }

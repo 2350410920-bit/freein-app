@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -699,7 +700,7 @@ class AgentFlowTest {
         }
         // Open it once, outside the retry: a click inside the loop toggles the door shut again on
         // every failed attempt.
-        compose.onNodeWithTag("turn-activity").performClick()
+        compose.onAllNodesWithTag("turn-activity").onLast().performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty()
         }

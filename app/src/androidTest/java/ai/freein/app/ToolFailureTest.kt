@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -146,7 +147,7 @@ class ToolFailureTest {
 
         // The failed step is still recorded, behind the answer's door.
         compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("turn-activity"))
-        compose.onNodeWithTag("turn-activity").performClick()
+        compose.onAllNodesWithTag("turn-activity").onLast().performClick()
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag("tool-failed").fetchSemanticsNodes().isNotEmpty()
         }
