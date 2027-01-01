@@ -228,9 +228,15 @@ class AgentFlowTest {
     @After
     fun tearDown() {
         holdChat.set(false)
-        // A test that never reached its launch has no scenario, and closing one that does not
-        // exist must not turn into a second failure on top of the first.
-        if (::scenario.isInitialized) scenario.close()
+        // close() returns before the window is gone in practice, and the next test's launch then
+        // races the outgoing activity: two MainActivity instances in one process, and the compose
+        // rule binds to the dead one ("No compose hierarchies found in the app").
+        try {
+            if (::scenario.isInitialized) scenario.close()
+            Thread.sleep(300)
+        } catch (e: Throwable) {
+            println("teardown: settle after close gave up: " + e.message)
+        }
         // A test that held a response open can leave the server with a socket still sleeping; a
         // failed shutdown there says nothing about the app and must not fail the run.
         try {
