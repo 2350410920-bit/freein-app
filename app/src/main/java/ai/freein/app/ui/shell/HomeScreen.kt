@@ -134,8 +134,8 @@ fun HomeScreen(
             // The menu button opens the recent chats sheet itself, and the avatar opens Settings.
             // The panel that used to drop down from the button pushed the whole page down by its
             // own height and then asked for a second tap to reach anything.
-            IconCircle(onClick = { sheet = true }, tag = "home-menu") {
-                MenuGlyph(D.ink)
+            FloatButton(onClick = { sheet = true }, tag = "home-menu") {
+                StackGlyph(D.ink)
             }
             Spacer(Modifier.weight(1f))
             Wordmark()
@@ -145,7 +145,6 @@ fun HomeScreen(
                     .size(D.avatar)
                     .clip(CircleShape)
                     .background(D.surface)
-                    .border(1.dp, D.border, CircleShape)
                     .testTag("home-avatar")
                     .clickable { onOpenSettings() },
                 contentAlignment = Alignment.Center,
@@ -155,7 +154,7 @@ fun HomeScreen(
                 // as a control that failed to load.
                 if (userName.isBlank()) {
                     MascotFace(
-                        size = 20.dp,
+                        size = 24.dp,
                         mood = Mood.Idle,
                         modifier = Modifier.testTag("home-avatar-face"),
                     )

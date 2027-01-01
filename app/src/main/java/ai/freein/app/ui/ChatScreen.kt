@@ -112,40 +112,25 @@ fun ChatScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .height(56.dp)
+                    .height(64.dp)
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val chatLook = rememberInfiniteTransition(label = "chatLook")
-                val chatLookX by chatLook.animateFloat(
-                    initialValue = -10f,
-                    targetValue = 10f,
-                    animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-                    label = "chatLookX",
-                )
-                val waitingForFirstToken = state.running &&
-                    (state.messages.lastOrNull()?.let { it.role != "assistant" || it.text.isBlank() } ?: true)
-                ai.freein.app.ui.shell.IconCircle(
-                    onClick = onBack,
-                    tag = "chatBack",
-                    borderColor = D.border,
-                ) { ai.freein.app.ui.shell.ChevronLeft(D.ink) }
+                ai.freein.app.ui.shell.FloatButton(onClick = onBack, tag = "chatBack") {
+                    ai.freein.app.ui.shell.ChevronLeft(D.ink, size = 18.dp, stroke = 1.8.dp)
+                }
                 Spacer(Modifier.weight(1f))
-                // Until the first token of a turn arrives the eyes look left and right: the screen
-                // is working, and a still face reads as a screen that has stopped.
+                // The character, floating between the two controls: bigger than the buttons on
+                // either side so the eye lands on the face rather than on the chrome.
                 ai.freein.app.ui.shell.MascotMark(
-                    block = 30.dp,
-                    disc = 28.dp,
+                    block = 56.dp,
+                    disc = 54.dp,
                     rings = false,
-                    // The glance while a turn is starting is the pose's now, not the caller's.
-                    mood = if (waitingForFirstToken) ai.freein.app.ui.shell.Mood.Idle else ai.freein.app.ui.shell.Mood.Idle,
                 )
                 Spacer(Modifier.weight(1f))
-                ai.freein.app.ui.shell.IconCircle(
-                    onClick = { vm.newChat() },
-                    tag = "newChat",
-                    borderColor = D.border,
-                ) { ai.freein.app.ui.shell.PlusGlyph(D.ink) }
+                ai.freein.app.ui.shell.FloatButton(onClick = { vm.newChat() }, tag = "newChat") {
+                    ai.freein.app.ui.shell.PlusGlyph(D.ink, size = 18.dp, stroke = 1.8.dp)
+                }
             }
         },
         bottomBar = {

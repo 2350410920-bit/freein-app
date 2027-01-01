@@ -60,9 +60,14 @@ object D {
     val composerH = 56.dp
     val sendSize = 34.dp
     val rowH = 56.dp
-    val avatar = 32.dp
-    val mascot = 240.dp       // the ringed block, frame 3
-    val mascotDisc = 91.dp    // the white disc inside it
+    val avatar = 40.dp        // a floating control like the rest, not a 32 dp badge
+    // The mascot is the character on this screen: it takes the room the header bar used to hold.
+    val mascot = 300.dp       // the ringed block
+    val mascotDisc = 114.dp   // the white disc inside it, same ratio as the frames
+    // Floating chrome: one filled circle, no border, the same object as the composer.
+    val float = 48.dp         // tap target and diameter
+    val floatGlyph = 18.dp
+    val floatEdge = 12.dp     // control to page edge
     val inviteCellH = 68.dp   // frame 2's six boxes
     val inviteCellW = 46.dp
     val inviteCellR = 14.dp

@@ -213,9 +213,11 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, token: String, name
             Spacer(Modifier.height(D.gapS))
             Box(
                 Modifier
-                    .height(36.dp)
+                    .height(44.dp)
+                    // The same object as the composer and the floating controls: a filled surface
+                    // with no border, rather than a stroked chip.
                     .clip(RoundedCornerShape(D.rButton))
-                    .border(1.dp, D.border, RoundedCornerShape(D.rButton))
+                    .background(D.surface)
                     .clickable {
                         val pasted = clipboard.getText()?.text.orEmpty()
                             .uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }.take(6)

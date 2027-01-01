@@ -27,29 +27,59 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 
+
 /**
- * The frame draws every header control the same way: a 32px circle with a 1px stroke and a thin
- * glyph inside. These are drawn rather than typed, because a font's "‹" and "+" are the wrong
- * weight and sit on a different baseline from the frame's.
+ * The floating control: a filled circle with no border, sitting on the page the way the composer
+ * does. This is the app's one chrome object now - home, chat and the invite screen all use it, so a
+ * header is a row of these over the content rather than small bordered circles pinned to a bar.
  */
 @Composable
-fun IconCircle(
+fun FloatButton(
     onClick: () -> Unit,
     tag: String,
-    size: Dp = 32.dp,
-    stroke: Dp = 1.dp,
-    borderColor: Color = D.border,
+    size: Dp = D.float,
     content: @Composable () -> Unit,
 ) {
     Box(
         Modifier
             .size(size)
             .clip(CircleShape)
-            .border(stroke, borderColor, CircleShape)
+            .background(D.surface)
             .testTag(tag)
             .clickable { onClick() },
         contentAlignment = Alignment.Center,
     ) { content() }
+}
+
+/**
+ * Recent chats: two stacked cards, the back one peeking above the front. It replaces the two-rule
+ * hamburger, which reads as dated at any size - a bigger hamburger is still a hamburger - and it
+ * says what the control opens rather than naming a menu that no longer exists.
+ */
+@Composable
+fun StackGlyph(color: Color, size: Dp = D.floatGlyph, stroke: Dp = 1.6.dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val s = stroke.toPx()
+        val r = androidx.compose.ui.geometry.CornerRadius(h * 0.18f, h * 0.18f)
+        // the card behind, only its top edge showing
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.2f, h * 0.08f),
+            size = androidx.compose.ui.geometry.Size(w * 0.8f, h * 0.5f),
+            cornerRadius = r,
+            style = Stroke(s),
+        )
+        // the card in front
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.05f, h * 0.38f),
+            size = androidx.compose.ui.geometry.Size(w * 0.8f, h * 0.5f),
+            cornerRadius = r,
+            style = Stroke(s),
+        )
+    }
 }
 
 /** A chevron pointing left, drawn as two lines like the frame's back button. */
@@ -88,17 +118,6 @@ fun PlusGlyph(color: Color, size: Dp = 14.dp, stroke: Dp = 1.5.dp) {
     }
 }
 
-/** The menu in the Home header: two rules, as the frame draws them. */
-@Composable
-fun MenuGlyph(color: Color, size: Dp = 16.dp, stroke: Dp = 1.5.dp) {
-    Canvas(Modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val s = stroke.toPx()
-        drawLine(color, Offset(0f, h * 0.36f), Offset(w, h * 0.36f), s, StrokeCap.Round)
-        drawLine(color, Offset(0f, h * 0.66f), Offset(w, h * 0.66f), s, StrokeCap.Round)
-    }
-}
 
 /** The send arrow: an up arrow with a head, not a font's "↑". */
 @Composable
