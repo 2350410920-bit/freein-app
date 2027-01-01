@@ -41,6 +41,11 @@ jobs:
       - name: Unit tests
         run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
 
+      # Compile the instrumentation sources here, in the first minute, so a test that
+      # does not compile fails before an emulator runner is spun up.
+      - name: Compile the androidTest sources
+        run: ./gradlew --no-daemon --stacktrace compileDebugAndroidTestKotlin
+
       - name: Build debug APK
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
