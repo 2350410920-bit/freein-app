@@ -304,7 +304,13 @@ class ChatViewModel(
             // An invite session expires. A refusal once is not a permanent refusal, so the app asks
             // for the session again with the code it already holds and tries the turn one more time
             // before it says anything to the person.
-            val canRenew = (e.code == 401 || e.code == 403) && settings.invite.isNotBlank() && !retried
+            // Re-claiming spends the code, so it is only worth doing when there is no token at all
+            // or the server says the session is gone. A refusal with a good token in hand is about
+            // the request, not about the session.
+            val sessionGone = settings.sessionToken.isBlank() ||
+                ai.freein.app.net.Failures.sessionGone(e.body)
+            val canRenew = (e.code == 401 || e.code == 403) && settings.invite.isNotBlank() &&
+                !retried && sessionGone
             if (canRenew) {
                 val renewed = withContext(kotlinx.coroutines.Dispatchers.IO) {
                     claim(settings.baseUrl, settings.invite)

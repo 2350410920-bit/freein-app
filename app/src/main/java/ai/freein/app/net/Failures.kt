@@ -44,6 +44,23 @@ object Failures {
         }
     }
 
+    /**
+     * Whether a refusal is about the session rather than about the request.
+     *
+     * The app re-claims the invite when it is refused, and a re-claim spends the code. With a token
+     * in hand that is only worth doing when the server says the session itself is gone - its bodies
+     * say invalid_session or session_expired. A 401 for any other reason (a header it did not like,
+     * a route that changed) is not a reason to spend the code again, and doing so is what left Ash
+     * with "this code has already been used" while holding a good token.
+     */
+    fun sessionGone(body: String): Boolean {
+        val b = body.lowercase()
+        return b.contains("invalid_session") || b.contains("session_expired") ||
+            b.contains("session expired") || b.contains("invalid session") ||
+            b.contains("token_expired") || b.contains("invalid_token") ||
+            b.contains("invalid token")
+    }
+
     fun describe(e: Throwable): String = when (e) {
         is UnknownHostException -> OFFLINE
         is ConnectException -> OFFLINE

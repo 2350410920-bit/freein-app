@@ -1,5 +1,6 @@
 package ai.freein.app
 
+import ai.freein.app.net.Failures
 import ai.freein.app.ui.alreadyRedeemed
 import ai.freein.app.ui.claimToken
 import org.junit.Assert.assertEquals
@@ -47,5 +48,16 @@ class ClaimBodyTest {
         // A genuinely wrong code must not be read as "you are signed in".
         assertTrue(!alreadyRedeemed("That code is not one of ours."))
         assertTrue(!alreadyRedeemed(""))
+    }
+
+    @Test
+    fun onlyASessionRefusalIsWorthReclaiming() {
+        // The endpoint's own words when the session is what failed.
+        assertTrue(Failures.sessionGone("""{"code":"invalid_session","error":"expired"}"""))
+        assertTrue(Failures.sessionGone("session_expired"))
+        // Anything else with a token in hand is about the request, and must not spend the code.
+        assertTrue(!Failures.sessionGone("""{"ok":false,"error":"This request had neither a session token nor a key"}"""))
+        assertTrue(!Failures.sessionGone("bad request"))
+        assertTrue(!Failures.sessionGone(""))
     }
 }
