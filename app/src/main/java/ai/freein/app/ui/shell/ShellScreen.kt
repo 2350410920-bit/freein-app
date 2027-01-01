@@ -53,6 +53,14 @@ fun ShellScreen(
             "settings" -> SettingsScreen(
                 userName = shownName,
                 signInMethod = signInMethod(state.settings.invite, state.settings.apiKey),
+                invite = state.settings.invite,
+                baseUrl = state.settings.baseUrl,
+                // A code entered here is a sign-in, exactly like the door at first launch: the token
+                // the claim mints is stored and used for every request after it, and a key the person
+                // typed earlier stops being the credential.
+                onCode = { code, token ->
+                    vm.updateSettings(state.settings.copy(invite = code, sessionToken = token, apiKey = ""))
+                },
                 model = state.settings.model,
                 apiKeySet = state.settings.apiKey.isNotBlank(),
                 dark = dark,

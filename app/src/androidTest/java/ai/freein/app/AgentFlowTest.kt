@@ -289,6 +289,46 @@ class AgentFlowTest {
         shot("54-chat-failed-send")
     }
 
+    /**
+     * The Settings path he was missing: a person whose session has lapsed can enter the code they
+     * already have and end up signed in, with the token the claim mints stored. Before this the
+     * screen had an API key field and no code field at all, so a code typed there became the bearer
+     * token and every request was refused with "did not accept the invite code".
+     */
+    @Test
+    fun settingsCodeSignsIn() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        // Signed in on a code that has since stopped working, with a stale token.
+        saveSettings(ctx) { copy(invite = "OLDCD1", apiKey = "", sessionToken = "fi_s_stale", name = "") }
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = relaunch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("home-avatar").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("home-avatar").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("settings-code").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("settings-code").performClick()
+        compose.onNodeWithTag("settings-code-field").performTextInput("GOODCD")
+        shot("71-settings-code-dialog")
+        compose.onNodeWithTag("settings-code-save").performClick()
+        // The dialog closes only on a claim that came back with a session.
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("settings-code-field").fetchSemanticsNodes().isEmpty()
+        }
+        val stored = SettingsStore(ctx).load()
+        assertEquals("the code was not saved", "GOODCD", stored.invite)
+        assertEquals("the token the claim minted was not stored", "fi_s_testtoken", stored.sessionToken)
+        assertEquals("a stale key outlived the code", "", stored.apiKey)
+        assertTrue(
+            "the screen still does not say how the account got in",
+            compose.onAllNodesWithText("Signed in with an invite code").fetchSemanticsNodes().isNotEmpty(),
+        )
+        shot("71b-settings-code-signed-in")
+    }
+
     /** The invite code is the door: a wrong code stops at the door, a good one opens it. */
     @Test
     fun inviteGate() {

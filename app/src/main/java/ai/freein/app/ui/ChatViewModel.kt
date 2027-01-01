@@ -318,6 +318,32 @@ class ChatViewModel(
                     runAgent(fresh, retried = true)
                     return
                 }
+                // The re-claim did not come back with a session, so the stored token stands for
+                // nothing. Drop it, and say what the claim said: keeping it meant every later send
+                // repeated the same three steps and landed on the same sentence, which reads as an
+                // app that ignores the code the person just entered.
+                val why = when (renewed) {
+                    is Claim.Rejected -> renewed.message
+                    is Claim.Unreachable -> renewed.message
+                    else -> null
+                }
+                if (settings.sessionToken.isNotBlank()) {
+                    val cleared = settings.copy(sessionToken = "")
+                    store.save(cleared)
+                    _state.update { it.copy(settings = cleared) }
+                }
+                if (why != null) {
+                    _state.update { s ->
+                        s.copy(
+                            messages = s.messages.filterNot { it.role == "assistant" && it.text.isBlank() } +
+                                UiMessage(role = "error", text = why, error = true),
+                            running = false,
+                            waiting = false,
+                            turnFailed = true,
+                        )
+                    }
+                    return
+                }
             }
             _state.update { s ->
                 s.copy(

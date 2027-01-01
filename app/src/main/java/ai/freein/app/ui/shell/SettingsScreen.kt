@@ -30,6 +30,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import ai.freein.app.ui.claim
+import ai.freein.app.ui.Claim
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,8 +51,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.freein.app.ui.Manrope
 
-/** The models the freein endpoint answers to. Kept here so the picker never names a model that does not exist. */
-val SHELL_MODELS = listOf("freein-coder", "auto", "unlimited", "deepseek-v4.1-flash")
+/**
+ * The models the freein endpoint answers to. Only what /v1/models serves: the gateway refuses a
+ * retired id outright, so offering one here hands a person a model that answers with an error.
+ */
+val SHELL_MODELS = listOf("auto", "freein-coder")
 
 /**
  * Frame "5 - Settings": back, title, the signed-in avatar and name, one card of rows and the
@@ -56,9 +65,12 @@ val SHELL_MODELS = listOf("freein-coder", "auto", "unlimited", "deepseek-v4.1-fl
 fun SettingsScreen(
     userName: String,
     signInMethod: String,
+    invite: String,
     model: String,
     apiKeySet: Boolean,
     dark: Boolean,
+    baseUrl: String,
+    onCode: (code: String, token: String) -> Unit,
     onModel: (String) -> Unit,
     onApiKey: (String) -> Unit,
     onName: (String) -> Unit,
@@ -69,6 +81,11 @@ fun SettingsScreen(
     var modelSheet by remember { mutableStateOf(false) }
     var keyDialog by remember { mutableStateOf(false) }
     var keyText by remember { mutableStateOf("") }
+    var codeDialog by remember { mutableStateOf(false) }
+    var codeText by remember { mutableStateOf("") }
+    var codeBusy by remember { mutableStateOf(false) }
+    var codeError by remember { mutableStateOf<String?>(null) }
+    val codeScope = rememberCoroutineScope()
     var nameDialog by remember { mutableStateOf(false) }
     var nameText by remember { mutableStateOf(userName) }
 
@@ -126,6 +143,16 @@ fun SettingsScreen(
                 .background(D.surface)
         ) {
             SettingRow("Model", model, tag = "settings-model") { modelSheet = true }
+            Divider()
+            // The door this person came through, and the way back in when the session behind it has
+            // expired. It used to be nowhere in this screen: a person whose session lapsed had an
+            // API key field to type into and no way to enter the code they already had, so their
+            // next message failed the same way every time with nothing they could do about it.
+            SettingRow("Invite code", if (invite.isBlank()) "Not set" else "Saved", tag = "settings-code") {
+                codeText = ""
+                codeError = null
+                codeDialog = true
+            }
             Divider()
             // Optional, and only what the person types: there is no account name to show until a
             // sign-in that can supply one exists.
@@ -230,11 +257,87 @@ fun SettingsScreen(
         )
     }
 
+    if (codeDialog) {
+        AlertDialog(
+            onDismissRequest = { codeDialog = false },
+            containerColor = D.surface,
+            title = { Text("Invite code", color = D.ink, fontSize = D.tBody, fontWeight = FontWeight.Medium) },
+            text = {
+                Column {
+                    Text(
+                        "Six characters, from whoever invited you. Entering it here signs this phone in again.",
+                        color = D.ink2, fontSize = D.tLabel,
+                    )
+                    Spacer(Modifier.height(D.gapS))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(D.composerH)
+                            .clip(RoundedCornerShape(D.rField))
+                            .background(D.bg)
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (codeText.isEmpty()) Text("ABC123", color = D.placeholder, fontSize = D.tBody)
+                        BasicTextField(
+                            value = codeText,
+                            onValueChange = { codeText = it.uppercase().take(6); codeError = null },
+                            textStyle = TextStyle(color = D.ink, fontSize = D.tBody, fontFamily = Manrope),
+                            cursorBrush = SolidColor(D.ink),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("settings-code-field"),
+                        )
+                    }
+                    // The outcome is one of two things and it is always said: the code was taken and
+                    // the token it minted is saved, or the server refused it in its own words. There
+                    // is no third state where the person types a code and nothing happens.
+                    codeError?.let {
+                        Spacer(Modifier.height(D.gapS))
+                        Text(it, color = D.ink, fontSize = D.tLabel, modifier = Modifier.testTag("settings-code-error"))
+                    }
+                }
+            },
+            confirmButton = {
+                Text(
+                    if (codeBusy) "Checking..." else "Save",
+                    color = if (codeText.length == 6 && !codeBusy) D.ink else D.disabledLabel,
+                    fontSize = D.tBody,
+                    modifier = Modifier
+                        .testTag("settings-code-save")
+                        .clickable(enabled = codeText.length == 6 && !codeBusy) {
+                            codeBusy = true
+                            codeError = null
+                            val code = codeText.trim().uppercase()
+                            codeScope.launch {
+                                val result = withContext(Dispatchers.IO) { claim(baseUrl, code) }
+                                codeBusy = false
+                                when (result) {
+                                    is Claim.Ok -> {
+                                        if (result.token.isBlank()) {
+                                            codeError = "That code was accepted but no session came back. Try again."
+                                        } else {
+                                            onCode(code, result.token)
+                                            codeDialog = false
+                                        }
+                                    }
+                                    is Claim.Rejected -> codeError = result.message
+                                    is Claim.Unreachable -> codeError = result.message
+                                }
+                            }
+                        }
+                        .padding(8.dp),
+                )
+            },
+            dismissButton = {
+                Text("Cancel", color = D.ink2, fontSize = D.tBody, modifier = Modifier.clickable { codeDialog = false }.padding(8.dp))
+            },
+        )
+    }
+
     if (keyDialog) {
         AlertDialog(
             onDismissRequest = { keyDialog = false },
             containerColor = D.surface,
-            title = { Text("API key", color = D.ink, fontSize = D.tBody, fontWeight = FontWeight.Medium) },
             text = {
                 Column {
                     Text("Paste your key. It is used instead of the invite for requests from this phone.", color = D.ink2, fontSize = D.tLabel)
@@ -248,7 +351,7 @@ fun SettingsScreen(
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                        if (keyText.isEmpty()) Text("sk-...", color = D.placeholder, fontSize = D.tBody)
+                        if (keyText.isEmpty()) Text("fi_... or your own provider key", color = D.placeholder, fontSize = D.tBody)
                         BasicTextField(
                             value = keyText,
                             onValueChange = { keyText = it },
@@ -266,6 +369,20 @@ fun SettingsScreen(
                     fontSize = D.tBody,
                     modifier = Modifier.clickable { keyDialog = false; onApiKey(keyText.trim()) }.padding(8.dp),
                 )
+            },
+            // A six-character code typed into the key field becomes the bearer token and every
+            // request is refused - which reads exactly like "the code is bad". Say which field the
+            // value belongs in instead of letting the server do the explaining.
+            title = {
+                Column {
+                    Text("API key", color = D.ink, fontSize = D.tBody, fontWeight = FontWeight.Medium)
+                    if (keyText.trim().length == 6 && !keyText.trim().startsWith("fi_")) {
+                        Text(
+                            "That looks like an invite code. Use Invite code above, not this field.",
+                            color = D.ink2, fontSize = D.tLabel,
+                        )
+                    }
+                }
             },
             dismissButton = {
                 Text("Cancel", color = D.ink2, fontSize = D.tBody, modifier = Modifier.clickable { keyDialog = false }.padding(8.dp))

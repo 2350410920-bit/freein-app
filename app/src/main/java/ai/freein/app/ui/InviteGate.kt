@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -80,7 +81,25 @@ fun claim(baseUrl: String, code: String): Claim {
         client.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
             when {
-                response.isSuccessful -> Claim.Ok(tokenFrom(text), nameFrom(text))
+                response.isSuccessful -> {
+                    val token = claimToken(text)
+                    if (ai.freein.app.BuildConfig.DEBUG) {
+                        // A 200 that carries a token and a 200 that does not look identical from the
+                        // outside, and the difference is the whole bug: say which one arrived.
+                        android.util.Log.d(
+                            "freein-claim",
+                            "200 token=" + (if (token.isBlank()) "NONE" else "yes") +
+                                " body=" + text.take(300),
+                        )
+                    }
+                    if (token.isBlank()) {
+                        // A 200 without a session is not a good code with a hiccup: nothing later can
+                        // work. Saying so is better than falling through to "did not accept the code".
+                        Claim.Unreachable("freein answered but sent no session. Try the code again.")
+                    } else {
+                        Claim.Ok(token, nameFrom(text))
+                    }
+                }
                 response.code == 403 || response.code == 400 -> {
                     val message = Regex("\"error\"\\s*:\\s*\"([^\"]*)\"").find(text)?.groupValues?.get(1)
                     Claim.Rejected(if (message.isNullOrBlank()) "That code is not one of ours." else message)
@@ -103,13 +122,34 @@ fun claim(baseUrl: String, code: String): Claim {
     }
 }
 
-/** The session token: a string under "token". Without it every later call is refused. */
-private fun tokenFrom(body: String): String =
-    Regex("\"token\"\\s*:\\s*\"([^\"]*)\"").find(body)?.groupValues?.get(1)?.trim().orEmpty()
+/**
+ * The session token: the string under the top-level key "token".
+ *
+ * Read as JSON, not with a regex over the text. The claim's body carries ok, inside, code, used,
+ * history, token, token_expires_in and token_error, and a regex that looks for the first "token"
+ * in the text is a guess about field order and nesting - `history` is a list that can hold earlier
+ * claims. Only the top-level key is the token this claim minted.
+ */
+internal fun claimToken(body: String): String = try {
+    val obj = kotlinx.serialization.json.Json.parseToJsonElement(body)
+        .let { it as? kotlinx.serialization.json.JsonObject }
+    obj?.get("token")?.let { element ->
+        (element as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+    }.orEmpty()
+} catch (e: Exception) {
+    ""
+}
 
 /** The server may name the account; nothing here depends on it saying so. */
-private fun nameFrom(body: String): String =
-    Regex("\"name\"\\s*:\\s*\"([^\"]*)\"").find(body)?.groupValues?.get(1)?.trim().orEmpty()
+private fun nameFrom(body: String): String = try {
+    val obj = kotlinx.serialization.json.Json.parseToJsonElement(body)
+        .let { it as? kotlinx.serialization.json.JsonObject }
+    obj?.get("name")?.let { element ->
+        (element as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+    }.orEmpty()
+} catch (e: Exception) {
+    ""
+}
 
 private fun quote(s: String): String = buildString {
     append('"')
