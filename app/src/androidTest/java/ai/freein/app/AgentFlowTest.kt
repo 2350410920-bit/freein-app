@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
@@ -573,6 +574,39 @@ class AgentFlowTest {
             "the error stayed on screen after a good paste",
             compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isEmpty()
         )
+    }
+
+    /**
+     * The refusal has to be readable with the keyboard up. It used to live inside the scrolling
+     * column, so on a short screen it wrapped under the Continue button and the second half of the
+     * sentence was off the bottom - an error the person cannot read is the same as no error.
+     */
+    @Test
+    fun theErrorIsReadableWithTheKeyboardUp() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "") }
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = ActivityScenario.launch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
+        // The keyboard stays up: that is the state the sentence used to be clipped in.
+        compose.onNodeWithTag("invite-code").performImeAction()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
+        }
+        Thread.sleep(400)
+        shot("38-error-keyboard")
+        compose.onNodeWithTag("invite-error")
+            .assertTextContains("That code is not one of ours.", substring = true)
+        val err = compose.onNodeWithTag("invite-error").getBoundsInRoot()
+        val root = compose.onRoot().getBoundsInRoot()
+        val button = compose.onNodeWithTag("invite-submit").getBoundsInRoot()
+        assertTrue("the error runs past the bottom of the screen", err.bottom <= root.bottom)
+        assertTrue("the error runs past the right edge of the screen", err.right <= root.right)
+        assertTrue("the error overlaps the Continue button", err.bottom <= button.top)
     }
 
     /**
