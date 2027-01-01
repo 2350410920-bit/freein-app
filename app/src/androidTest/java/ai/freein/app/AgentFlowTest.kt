@@ -195,10 +195,8 @@ class AgentFlowTest {
         Thread.sleep(800)
 
         for (home in listOf(
-            "What can I help you with today?",
-            "Install freein",
-            "Fix an error",
-            "Hi, I'm In. Tap something to start.",
+            "What can I help with?",
+            "Tap something to start",
         )) {
             assertEquals(
                 "home copy found on an empty chat: $home",
@@ -206,9 +204,78 @@ class AgentFlowTest {
                 compose.onAllNodesWithText(home, substring = true).fetchSemanticsNodes().size,
             )
         }
+        // Home's mascot is the other half of the duplicate, and it has its own tag: a chat that
+        // draws it is drawing home.
+        assertEquals(
+            "home's mascot drawn inside the chat",
+            0,
+            compose.onAllNodesWithTag("mascot").fetchSemanticsNodes().size,
+        )
         // The composer is the screen, so it has to be there.
         assertTrue(compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty())
         shot("53-chat-empty")
+    }
+
+    /**
+     * The other half of the duplicate, and the one in Ash's clip: a send that fails. His "hi", then
+     * the endpoint's refusal, and the home hero drawn underneath both - so home's body was reached
+     * on a chat that had messages in it. A failed turn keeps the transcript (the view model appends
+     * an error message and stops), so this asserts the chat still owns its body when the only thing
+     * in it is a failure.
+     */
+    @Test
+    fun aFailedSendKeepsTheChatToItself() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.endsWith("/api/app/claim") -> MockResponse().setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody("{\"ok\":true,\"token\":\"fi_s_testtoken\"}")
+                    path.endsWith("/models") -> MockResponse().setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(MODELS)
+                    // The shape his endpoint gave him: a 400 with no sentence in it, so the app has
+                    // to write one itself.
+                    path.endsWith("/chat/completions") -> MockResponse().setResponseCode(400)
+                        .setHeader("Content-Type", "text/plain")
+                        .setBody("bad request")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", name = "", sessionToken = "fi_s_testtoken") }
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = ActivityScenario.launch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("input").performTextInput("hi")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText("refused this request", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        // His words and the refusal are on the screen...
+        assertTrue(
+            "the message he sent is not on the screen",
+            compose.onAllNodesWithText("hi").fetchSemanticsNodes().isNotEmpty(),
+        )
+        // ...and nothing of home is.
+        assertEquals(
+            "home's mascot drawn in a chat whose only answer was a failure",
+            0,
+            compose.onAllNodesWithTag("mascot").fetchSemanticsNodes().size,
+        )
+        assertEquals(
+            "home's headline drawn in a chat whose only answer was a failure",
+            0,
+            compose.onAllNodesWithText("What can I help with?", substring = true).fetchSemanticsNodes().size,
+        )
+        shot("54-chat-failed-send")
     }
 
     /** The invite code is the door: a wrong code stops at the door, a good one opens it. */
@@ -338,8 +405,9 @@ class AgentFlowTest {
     /** Lazy lists only compose what is on screen, so scroll to the node before looking for it. */
     /**
      * Home with the keyboard open, and again with it closed. The page has to give the keyboard its
-     * room: the chips step aside, the mascot shrinks, and the composer keeps its full height just
-     * above the keys. Both states are shot, because the bug was only visible in one of them.
+     * room: the mascot shrinks and the composer keeps its full height just above the keys. The
+     * starter cards that used to step aside are gone from the app, so the mascot's own height is
+     * the signal now. Both states are shot, because the bug was only visible in one of them.
      * This needs a soft keyboard on the device; with nothing but a hardware keyboard the IME never
      * opens and the open half of this test has nothing to check.
      */
@@ -352,13 +420,20 @@ class AgentFlowTest {
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
-        // Closed: the starters are part of an empty Home.
-        assertTrue(compose.onAllNodesWithText("Fix an error").fetchSemanticsNodes().isNotEmpty())
+        // Closed: Home is the mascot, the greeting and the composer, and nothing else competing.
+        val mascotClosed = compose.onNodeWithTag("mascot").getBoundsInRoot().height
+        assertTrue(compose.onAllNodesWithText("What can I help with?").fetchSemanticsNodes().isNotEmpty())
+        assertEquals(
+            "the starter cards are back on Home",
+            0,
+            compose.onAllNodesWithText("Install freein", substring = true).fetchSemanticsNodes().size,
+        )
         shot("21-home-keyboard-closed")
 
         compose.onNodeWithTag("input").performClick()
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithText("Fix an error").fetchSemanticsNodes().isEmpty()
+            runCatching { compose.onNodeWithTag("mascot").getBoundsInRoot().height < mascotClosed }
+                .getOrDefault(false)
         }
         compose.onNodeWithTag("send").assertIsDisplayed()
         compose.onNodeWithTag("input").assertIsDisplayed()
@@ -371,7 +446,8 @@ class AgentFlowTest {
 
         compose.hideKeyboard()
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithText("Fix an error").fetchSemanticsNodes().isNotEmpty()
+            runCatching { compose.onNodeWithTag("mascot").getBoundsInRoot().height >= mascotClosed }
+                .getOrDefault(false)
         }
         compose.onNodeWithTag("send").assertIsDisplayed()
     }
@@ -540,9 +616,11 @@ class AgentFlowTest {
                 }
             }
         }
-        // One tap on a starter sends it and opens the chat. The composer is never involved, which
-        // is the whole point of the chip: it used to fill the field and wait for a second tap.
-        compose.onAllNodesWithText("Install freein")[0].performClick()
+        // The starter cards that used to open the chat in one tap are gone from the app, so the
+        // composer is the way in.
+        compose.onNodeWithTag("input").performTextInput("How do I install freein?")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("chat").fetchSemanticsNodes().isNotEmpty()
         }
