@@ -256,6 +256,7 @@ fun ChatScreen(
                         // Only the answer that is still arriving is drawn as it grows; everything
                         // above it is finished text and formats normally.
                         streaming = state.running && index == lastAnswerIndex,
+                        live = state.running && index == lastAnswerIndex,
                         onOpenSettings = { showSettings = true },
                     )
                 }
@@ -326,6 +327,7 @@ private fun MessageBubble(
     activity: List<ActivityItem> = emptyList(),
     sponsored: Boolean = false,
     streaming: Boolean = false,
+    live: Boolean = false,
     onOpenSettings: () -> Unit = {},
 ) {
     val c = Freein.colors
@@ -386,7 +388,13 @@ private fun MessageBubble(
                     }
                 }
             }
-            if (activity.isNotEmpty()) {
+            // While the turn is running there is one status line where the door will be, and it
+            // says what the agent is doing right now: thinking when nothing is running yet, the
+            // model's own heading for a step it is executing, and a terminal mark when that step
+            // is a command. When the turn ends the line becomes the door.
+            if (live) {
+                LiveStatus(activity)
+            } else if (activity.isNotEmpty()) {
                 TurnActivity(activity)
             }
             if (sponsored) {
@@ -519,6 +527,74 @@ private fun CodeCard(code: String) {
  * The heading is the model's own line when it wrote one, in whatever language it wrote it. The
  * app's own title is the fallback, never an override.
  */
+/**
+ * What the agent is doing right now, in one line, while the turn runs.
+ *
+ * Three states, and each is derived from something the app actually knows rather than guessed:
+ * nothing running yet means the model is thinking; a step that is executing and is not a command
+ * says "working"; a command says what it is doing with a terminal mark and the model's own heading.
+ * The wording of a step is never hardcoded per tool - it is the line the model wrote.
+ */
+@Composable
+private fun LiveStatus(activity: List<ActivityItem>) {
+    val running = activity.lastOrNull { it.pending }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("turn-live"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when {
+            running == null -> Text(
+                "thinking",
+                fontSize = 12.sp,
+                color = D.ink3,
+                fontFamily = PlexMono,
+            )
+            running.tool == "run_shell" -> {
+                TerminalMark(D.ink3)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    running.label.ifBlank { running.title },
+                    fontSize = 12.sp,
+                    color = D.ink2,
+                    fontFamily = Manrope,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+            else -> {
+                Text("working", fontSize = 12.sp, color = D.ink3, fontFamily = PlexMono)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    running.label.ifBlank { running.title },
+                    fontSize = 12.sp,
+                    color = D.ink3,
+                    fontFamily = Manrope,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** A terminal, drawn: a rounded outline with the prompt and the cursor line inside it. */
+@Composable
+private fun TerminalMark(color: Color) {
+    Canvas(Modifier.size(13.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.3.dp.toPx()
+        drawRoundRect(
+            color = color,
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(stroke),
+        )
+        drawLine(color, Offset(w * 0.26f, h * 0.38f), Offset(w * 0.40f, h * 0.50f), stroke)
+        drawLine(color, Offset(w * 0.40f, h * 0.50f), Offset(w * 0.26f, h * 0.62f), stroke)
+        drawLine(color, Offset(w * 0.52f, h * 0.66f), Offset(w * 0.72f, h * 0.66f), stroke)
+    }
+}
+
 /**
  * The door to what the agent did for one answer.
  *

@@ -341,6 +341,31 @@ class AgentFlowTest {
     }
 
     /**
+     * The live line while a turn runs. With the stream held open and nothing back yet, the app knows
+     * exactly one thing - the model has not said anything - and that is "thinking". The step cases
+     * are driven by the same mock in the tool tests, where the heading is the model's own line.
+     */
+    @Test
+    fun theLiveLineSaysThinkingBeforeAnythingArrives() {
+        holdChat.set(true)
+        try {
+            compose.onNodeWithTag("input").performTextInput("what is in my notes")
+            compose.hideKeyboard()
+            compose.onNodeWithTag("send").performClick()
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithTag("turn-live").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(
+                "the live line should say thinking before anything arrives",
+                compose.onAllNodesWithText("thinking", substring = true).fetchSemanticsNodes().isNotEmpty(),
+            )
+            shot("82-live-thinking")
+        } finally {
+            holdChat.set(false)
+        }
+    }
+
+    /**
      * The composer is as tall as what is in it, up to a limit. A fixed 56dp box cut a long message
      * off at one line, so a person could not read what they were about to send; past the limit the
      * box stops growing and scrolls inside itself instead of eating the conversation.
