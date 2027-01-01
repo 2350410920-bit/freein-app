@@ -13,7 +13,7 @@ data class AppSettings(
 ) {
     companion object {
         const val DEFAULT_BASE_URL = "https://freein-ai.pages.dev/v1"
-        const val DEFAULT_MODEL = "freein-coder"
+        const val DEFAULT_MODEL = "auto"
     }
 }
 

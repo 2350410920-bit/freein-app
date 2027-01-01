@@ -1,6 +1,8 @@
 package ai.freein.app.ui.shell
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,6 +77,11 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(D.bg)
             .statusBarsPadding()
+            // The last row sits under the navigation bar on a short screen, and a row that is
+            // half behind the bar is not a row anyone can press. Pad for the bar and let the
+            // column scroll rather than clipping the bottom of it.
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = D.gutter)
     ) {
         Spacer(Modifier.height(12.dp))
