@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 fun RecentChatsSheet(
     titles: List<String>,
     onPick: (String) -> Unit,
+    onStart: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
@@ -67,12 +68,29 @@ fun RecentChatsSheet(
             )
             Box(Modifier.fillMaxWidth().height(1.dp).background(D.divider))
             if (titles.isEmpty()) {
-                Text(
-                    "No chats yet.",
-                    color = D.ink3,
-                    fontSize = D.tBody,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
-                )
+                // An empty sheet is a first screen, not a dead end: the mark, one line and the way
+                // out of here, which puts the cursor in the composer.
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp).testTag("recent-empty"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    MascotMark(block = 96.dp, disc = 52.dp, rings = false)
+                    Spacer(Modifier.height(14.dp))
+                    Text("No chats yet", color = D.ink, fontSize = D.tBody, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(16.dp))
+                    Box(
+                        Modifier
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(D.rButton))
+                            .background(D.ink)
+                            .clickable { onStart() }
+                            .padding(horizontal = 20.dp)
+                            .testTag("recent-start"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Start a chat", color = D.bg, fontSize = D.tLabel, fontWeight = FontWeight.Medium)
+                    }
+                }
             }
             titles.forEach { t ->
                 Row(

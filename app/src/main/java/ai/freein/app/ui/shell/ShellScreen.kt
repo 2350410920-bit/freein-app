@@ -54,6 +54,7 @@ fun ShellScreen(
                 dark = dark,
                 onModel = { m -> vm.updateSettings(state.settings.copy(model = m)) },
                 onApiKey = { k -> vm.updateSettings(state.settings.copy(apiKey = k)) },
+                onName = { n -> vm.updateSettings(state.settings.copy(name = n)) },
                 onToggleTheme = onToggleTheme,
                 onSignOut = onSignOut,
                 onBack = { surface = "home" },

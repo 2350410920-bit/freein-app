@@ -328,8 +328,15 @@ class AgentFlowTest {
         Thread.sleep(800)
         shot("18-recent")
         assertEquals(menuBefore, compose.onNodeWithTag("home-menu").getBoundsInRoot())
-        compose.onNodeWithTag("recent-scrim").performClick()
-        compose.waitForIdle()
+        // The empty sheet is a first screen, not a dead end: a mark, the line, and a button that
+        // closes it and puts the cursor in the composer.
+        assertTrue(compose.onAllNodesWithTag("recent-empty").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodesWithText("No chats yet").fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithTag("recent-start").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithTag("input").assertIsDisplayed()
 
         // One tap from the avatar to Settings.
         compose.onNodeWithTag("home-avatar").performClick()
@@ -345,7 +352,25 @@ class AgentFlowTest {
         assertTrue(
             compose.onAllNodesWithText("Signed in with an invite code").fetchSemanticsNodes().isNotEmpty()
         )
+        // A display name can be set here, it persists, and Home greets with it.
+        compose.onNodeWithTag("settings-name").performClick()
+        compose.onNodeWithTag("name-field").performTextInput("Ash")
+        compose.onNodeWithTag("name-save").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Ash").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("19b-settings-name")
         compose.onNodeWithTag("settings-back").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Ash", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        // The mascot answers a tap: a line appears under the greeting, which is the visible half of
+        // the squish and the haptic.
+        compose.onNodeWithTag("mascot").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("mascot-line").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("19c-mascot-pat")
         compose.waitForIdle()
 
         server.dispatcher = object : Dispatcher() {
@@ -374,12 +399,16 @@ class AgentFlowTest {
                 }
             }
         }
+        // One tap on a starter sends it and opens the chat. The composer is never involved, which
+        // is the whole point of the chip: it used to fill the field and wait for a second tap.
         compose.onAllNodesWithText("Install freein")[0].performClick()
-        // The chip fills the composer; sending is what leaves Home for the chat.
-        compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("chat").fetchSemanticsNodes().isNotEmpty()
         }
+        assertTrue(
+            compose.onAllNodesWithText("How do I install freein?", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        )
         compose.waitForIdle()
         Thread.sleep(2_000)
         shot("21-chat")

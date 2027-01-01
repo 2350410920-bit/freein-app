@@ -23,7 +23,7 @@ $A shell am instrument -w -e class ai.freein.app.AgentFlowTest ai.freein.app.tes
 grep -q 'OK (' instrumentation.txt || R=1
 
 mkdir -p shots
-for f in 0-home 1-streaming 2-approval 3-done 4-failure 4a-no-stream 5-empty-portrait 6-empty-landscape 7-empty-keyboard 8-bot-message 9-invite-wrong 10-invite-rejected 11a-after-good-code 11-invite-accepted 18-recent 19-menu 20-settings 21-chat 25-waiting 26-stopped; do
+for f in 0-home 1-streaming 10-invite-rejected 11-invite-accepted 11a-after-good-code 18-recent 19-settings 19b-settings-name 19c-mascot-pat 2-approval 21-chat 21-home-keyboard-closed 21-home-keyboard-open 25-waiting 26-stopped 3-done 4-failure 4a-no-stream 5-empty-portrait 6-empty-landscape 7-empty-keyboard 8-bot-message 9-invite-wrong; do
   $A exec-out run-as ai.freein.app cat "files/shots/$f.png" > "shots/$f.png" 2>/dev/null
   [ "$(head -c 8 "shots/$f.png" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] || rm -f "shots/$f.png"
 done

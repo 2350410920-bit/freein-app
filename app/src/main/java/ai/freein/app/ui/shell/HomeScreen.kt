@@ -1,7 +1,10 @@
 package ai.freein.app.ui.shell
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -31,13 +34,19 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextStyle
@@ -46,6 +55,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.freein.app.ui.Manrope
+import kotlinx.coroutines.launch
 import ai.freein.app.ui.Freein
 
 /**
@@ -61,6 +72,30 @@ fun HomeScreen(
 ) {
     var text by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf(false) }
+    // "Start a chat" closes the sheet and puts the cursor where the typing goes, so the button does
+    // what it says instead of leaving the person to find the field themselves.
+    val composerFocus = remember { FocusRequester() }
+    var focusComposer by remember { mutableStateOf(false) }
+    // Tapping the mascot is the one playful thing Home does: it squishes, looks happy, taps back and
+    // says something new. After half a minute with no input it dozes off and wakes on the next touch.
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val squish = remember { Animatable(1f) }
+    var pat by remember { mutableStateOf(false) }
+    var pats by remember { mutableStateOf(0) }
+    var dozing by remember { mutableStateOf(false) }
+    LaunchedEffect(pat) {
+        if (pat) {
+            kotlinx.coroutines.delay(1_600)
+            pat = false
+        }
+    }
+    LaunchedEffect(text, pat) {
+        dozing = false
+        kotlinx.coroutines.delay(30_000)
+        dozing = true
+    }
+    val lines = listOf("Hey, that tickles.", "Happy to see you.", "Got code? Bring it on.")
     // The keyboard takes the bottom half of the screen. Rather than let the layout be crushed
     // between the greeting and the composer, the page gives the keyboard its room and drops what
     // is decoration: the rings go, the mascot shrinks, the chips step aside. All of it follows the
@@ -129,16 +164,52 @@ fun HomeScreen(
             Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            MascotMark(block = markBlock, disc = markDisc, rings = !keyboardUp)
+            MascotMark(
+                block = markBlock,
+                disc = markDisc,
+                rings = !keyboardUp,
+                mood = when {
+                    pat -> Mood.Happy
+                    dozing -> Mood.Dozing
+                    else -> Mood.Idle
+                },
+                // While there are words in the composer the eyes are on them, not on the room.
+                eyeDy = if (text.isNotEmpty()) 8f else 0f,
+                scale = squish.value,
+                modifier = Modifier.testTag("mascot").clickable {
+                    pats += 1
+                    pat = true
+                    dozing = false
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    scope.launch {
+                        squish.animateTo(0.9f, tween(90))
+                        squish.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMediumLow))
+                    }
+                },
+            )
             Spacer(Modifier.height(if (keyboardUp) D.gapS else D.gapL))
+            val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+            val hello = when {
+                hour < 12 -> "Good morning"
+                hour < 18 -> "Good afternoon"
+                else -> "Good evening"
+            }
             Text(
-                if (userName.isBlank()) "Hi" else "Hi, $userName",
+                if (userName.isBlank()) hello else "$hello, $userName",
                 color = D.ink,
                 fontSize = D.tTitle,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(D.gapXs))
-            Text("What can I help with?", color = D.ink2, fontSize = D.tSub)
+            AnimatedVisibility(visible = pat) {
+                Text(
+                    lines[(pats - 1).coerceAtLeast(0) % lines.size],
+                    color = D.ink2,
+                    fontSize = D.tSub,
+                    modifier = Modifier.testTag("mascot-line"),
+                )
+            }
+            if (!pat) Text("What can I help with?", color = D.ink2, fontSize = D.tSub)
         }
         Spacer(Modifier.weight(1f))
         // The frame puts the pair just above the composer, full width, not under the subtitle.
@@ -150,14 +221,20 @@ fun HomeScreen(
         ) {
             Column {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(D.gapS)) {
-                    Chip("Install freein", Modifier.weight(1f)) { text = "How do I install freein?" }
-                    Chip("Fix an error", Modifier.weight(1f)) { text = "Fix an error" }
+                    // A starter is a message, not a suggestion: one tap sends it and opens the chat.
+                    // Filling the composer left the person to send it themselves, which is the tap
+                    // the chip was supposed to save.
+                    Chip("Install freein", Modifier.weight(1f)) { onSend("How do I install freein?") }
+                    Chip("Fix an error", Modifier.weight(1f)) { onSend("Fix an error") }
                 }
                 Spacer(Modifier.height(12.dp))
             }
         }
         Composer(
             value = text,
+            focusRequester = composerFocus,
+            requestFocus = focusComposer,
+            onFocused = { focusComposer = false },
             onValueChange = { text = it },
             onSend = {
                 val t = text.trim()
@@ -173,6 +250,7 @@ fun HomeScreen(
         RecentChatsSheet(
             titles = recentTitles,
             onPick = { t -> sheet = false; onSend(t) },
+            onStart = { sheet = false; focusComposer = true },
             onDismiss = { sheet = false },
         )
     }
@@ -180,7 +258,20 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Composer(value: String, onValueChange: (String) -> Unit, onSend: () -> Unit) {
+private fun Composer(
+    value: String,
+    focusRequester: FocusRequester,
+    requestFocus: Boolean,
+    onFocused: () -> Unit,
+    onValueChange: (String) -> Unit,
+    onSend: () -> Unit,
+) {
+    LaunchedEffect(requestFocus) {
+        if (requestFocus) {
+            focusRequester.requestFocus()
+            onFocused()
+        }
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -197,11 +288,11 @@ private fun Composer(value: String, onValueChange: (String) -> Unit, onSend: () 
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                textStyle = TextStyle(color = D.ink, fontSize = D.tBody),
+                textStyle = TextStyle(color = D.ink, fontSize = D.tBody, fontFamily = Manrope),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(D.ink),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { onSend() }),
-                modifier = Modifier.fillMaxWidth().testTag("input"),
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("input"),
             )
         }
         Box(

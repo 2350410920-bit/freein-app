@@ -1,6 +1,12 @@
 package ai.freein.app.ui.shell
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +44,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +56,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.freein.app.ui.Manrope
 import ai.freein.app.ui.Claim
 import ai.freein.app.ui.claim
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +79,40 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, name: String) -> Un
     // button scrolls, and the mark and the gap at the top shrink so the boxes stay in view while
     // somebody types.
     val keyboardUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    // The mascot answers the code as it is typed: the eyes slide with its length, they go happy at
+    // six, they look around while the code is being checked, and a rejected code shakes the boxes
+    // and startles it.
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(code.length) {
+        if (code.length == 6) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+    val look = rememberInfiniteTransition(label = "look")
+    val lookX by look.animateFloat(
+        initialValue = -10f,
+        targetValue = 10f,
+        animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+        label = "lookX",
+    )
+    val shake = remember { Animatable(0f) }
+    LaunchedEffect(error) {
+        if (error != null) {
+            repeat(3) {
+                shake.animateTo(7f, tween(45))
+                shake.animateTo(-7f, tween(45))
+            }
+            shake.animateTo(0f, tween(60))
+        }
+    }
+    val eyeDx = when {
+        busy -> lookX
+        error != null -> 0f
+        else -> ((code.length - 3) * 4f).coerceIn(-12f, 12f)
+    }
+    val mood = when {
+        error != null -> Mood.Surprised
+        code.length == 6 && !busy -> Mood.Happy
+        else -> Mood.Idle
+    }
     val topGap by animateDpAsState(if (keyboardUp) 16.dp else 96.dp, label = "invite-top")
     val markBlock by animateDpAsState(if (keyboardUp) 96.dp else 150.dp, label = "invite-mark")
     val markDisc by animateDpAsState(if (keyboardUp) 56.dp else 86.dp, label = "invite-disc")
@@ -104,7 +149,7 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, name: String) -> Un
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(topGap))
-            MascotMark(block = markBlock, disc = markDisc)
+            MascotMark(block = markBlock, disc = markDisc, mood = mood, eyeDx = eyeDx)
             Spacer(Modifier.height(D.gapL))
             Text("Enter your invite", color = D.ink, fontSize = D.tH2, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(D.gapXs))
@@ -112,7 +157,10 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, name: String) -> Un
             Spacer(Modifier.height(D.gapL))
 
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.offset(x = shake.value.dp),
+                ) {
                     for (i in 0 until 6) {
                         val filled = i < code.length
                         // One shape for the clip and the stroke. With two, the clip (a larger radius)
@@ -143,7 +191,7 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, name: String) -> Un
                         code = raw.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }.take(6)
                         error = null
                     },
-                    textStyle = TextStyle(color = Color.Transparent, fontSize = 1.sp),
+                    textStyle = TextStyle(color = Color.Transparent, fontSize = 1.sp, fontFamily = Manrope),
                     cursorBrush = SolidColor(Color.Transparent),
                     // The field carries a Done action that submits the code itself, and the button
                     // stays above the keyboard, so a person typing a code can reach it either way.

@@ -1,7 +1,7 @@
 package ai.freein.app.ui.shell
 
-import ai.freein.app.ui.PlayfairWordmark
-import ai.freein.app.ui.PoppinsWordmark
+import ai.freein.app.ui.Allura
+import ai.freein.app.ui.Manrope
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -123,14 +123,16 @@ fun ArrowUp(color: Color, size: Dp = 16.dp, stroke: Dp = 1.8.dp) {
 fun Wordmark(color: Color = D.ink) {
     Text(
         buildAnnotatedString {
-            withStyle(SpanStyle(fontFamily = PoppinsWordmark, fontWeight = FontWeight.SemiBold, fontSize = D.tWordmark)) {
+            withStyle(SpanStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = D.tWordmark)) {
                 append("free")
             }
+            // Allura is a script: the design sets the "in" about 1.6 times the size of "free" so the
+            // two halves read as one word rather than a word with a tail.
             withStyle(
                 SpanStyle(
-                    fontFamily = PlayfairWordmark,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = (D.tWordmark.value + 2).sp,
+                    fontFamily = Allura,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = (D.tWordmark.value * 1.6f).sp,
                 )
             ) {
                 append("in")

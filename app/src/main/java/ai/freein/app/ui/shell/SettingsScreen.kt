@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,9 +35,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import ai.freein.app.ui.PlexMono
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.freein.app.ui.Manrope
 
 /** The models the freein endpoint answers to. Kept here so the picker never names a model that does not exist. */
 val SHELL_MODELS = listOf("freein-coder", "auto", "unlimited", "deepseek-v4.1-flash")
@@ -53,6 +58,7 @@ fun SettingsScreen(
     dark: Boolean,
     onModel: (String) -> Unit,
     onApiKey: (String) -> Unit,
+    onName: (String) -> Unit,
     onToggleTheme: () -> Unit,
     onSignOut: () -> Unit,
     onBack: () -> Unit,
@@ -60,6 +66,8 @@ fun SettingsScreen(
     var modelSheet by remember { mutableStateOf(false) }
     var keyDialog by remember { mutableStateOf(false) }
     var keyText by remember { mutableStateOf("") }
+    var nameDialog by remember { mutableStateOf(false) }
+    var nameText by remember { mutableStateOf(userName) }
 
     Column(
         Modifier
@@ -109,7 +117,14 @@ fun SettingsScreen(
                 .clip(RoundedCornerShape(D.rCard))
                 .background(D.surface)
         ) {
-            SettingRow("Model", model) { modelSheet = true }
+            SettingRow("Model", model, tag = "settings-model") { modelSheet = true }
+            Divider()
+            // Optional, and only what the person types: there is no account name to show until a
+            // sign-in that can supply one exists.
+            SettingRow("Display name", if (userName.isBlank()) "Not set" else userName, tag = "settings-name") {
+                nameText = userName
+                nameDialog = true
+            }
             Divider()
             SettingRow("API key", if (apiKeySet) "Saved" else "Create") { keyDialog = true }
             Divider()
@@ -154,6 +169,54 @@ fun SettingsScreen(
         )
     }
 
+    if (nameDialog) {
+        AlertDialog(
+            onDismissRequest = { nameDialog = false },
+            containerColor = D.surface,
+            title = { Text("Display name", color = D.ink, fontSize = D.tBody, fontWeight = FontWeight.Medium) },
+            text = {
+                Column {
+                    Text("What the app calls you. Leave it empty for no name.", color = D.ink2, fontSize = D.tLabel)
+                    Spacer(Modifier.height(D.gapS))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(D.composerH)
+                            .clip(RoundedCornerShape(D.rField))
+                            .background(D.bg)
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (nameText.isEmpty()) Text("Your name", color = D.placeholder, fontSize = D.tBody)
+                        BasicTextField(
+                            value = nameText,
+                            onValueChange = { nameText = it.take(40) },
+                            textStyle = TextStyle(color = D.ink, fontSize = D.tBody, fontFamily = Manrope),
+                            cursorBrush = SolidColor(D.ink),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { nameDialog = false; onName(nameText.trim()) }),
+                            modifier = Modifier.fillMaxWidth().testTag("name-field"),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Text(
+                    "Save",
+                    color = D.ink,
+                    fontSize = D.tBody,
+                    modifier = Modifier
+                        .testTag("name-save")
+                        .clickable { nameDialog = false; onName(nameText.trim()) }
+                        .padding(8.dp),
+                )
+            },
+            dismissButton = {
+                Text("Cancel", color = D.ink2, fontSize = D.tBody, modifier = Modifier.clickable { nameDialog = false }.padding(8.dp))
+            },
+        )
+    }
+
     if (keyDialog) {
         AlertDialog(
             onDismissRequest = { keyDialog = false },
@@ -176,7 +239,7 @@ fun SettingsScreen(
                         BasicTextField(
                             value = keyText,
                             onValueChange = { keyText = it },
-                            textStyle = TextStyle(color = D.ink, fontSize = D.tBody),
+                            textStyle = TextStyle(color = D.ink, fontSize = D.tBody, fontFamily = Manrope),
                             cursorBrush = SolidColor(D.ink),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -199,9 +262,9 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingRow(label: String, value: String, mono: Boolean = false, onClick: () -> Unit) {
+private fun SettingRow(label: String, value: String, mono: Boolean = false, tag: String = "", onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(D.rowH).clickable { onClick() }.padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().height(D.rowH).testTag(tag).clickable { onClick() }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = D.ink, fontSize = D.tBody)
@@ -210,7 +273,7 @@ private fun SettingRow(label: String, value: String, mono: Boolean = false, onCl
             value,
             color = D.ink2,
             fontSize = if (mono) 11.sp else D.tBody,
-            fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+            fontFamily = if (mono) PlexMono else FontFamily.Default,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 210.dp),
