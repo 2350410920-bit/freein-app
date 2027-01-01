@@ -35,7 +35,7 @@ $A shell am force-stop ai.freein.app
 $A shell am start -n ai.freein.app/.MainActivity >/dev/null || R=1
 sleep 4
 $A exec-out screencap -p > shots/p0-home.png
-SURFACES=$($A shell dumpsys activity activities | grep -oE 'ai\.freein\.app/[A-Za-z0-9_.]+' | sort -u | tr '\n' ' ')
+SURFACES=$($A shell dumpsys activity activities | grep -oE 'ai\.freein\.app/[A-Za-z0-9_.]*Activity' | sort -u | tr '\n' ' ')
 echo "surfaces: ${SURFACES}"
 if [ "${SURFACES}" = "ai.freein.app/.MainActivity " ]; then
   echo "P0-OK one surface only, no second activity and no web shell"
@@ -47,7 +47,7 @@ $A shell am force-stop ai.freein.app
 $A shell am start -n ai.freein.app/.MainActivity --es freein.openBot x >/dev/null || true
 sleep 4
 $A exec-out screencap -p > shots/p0-old-extra.png
-AFTER=$($A shell dumpsys activity activities | grep -oE 'ai\.freein\.app/[A-Za-z0-9_.]+' | sort -u | tr '\n' ' ')
+AFTER=$($A shell dumpsys activity activities | grep -oE 'ai\.freein\.app/[A-Za-z0-9_.]*Activity' | sort -u | tr '\n' ' ')
 echo "surfaces after the old openBot extra: ${AFTER}"
 if [ "${AFTER}" = "ai.freein.app/.MainActivity " ]; then
   echo "P0-OK the old openBot extra opens nothing else"

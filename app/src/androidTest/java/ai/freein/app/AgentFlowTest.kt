@@ -375,6 +375,18 @@ class AgentFlowTest {
      */
     @Test
     fun shellScreens() {
+        // Its own launch, and deliberately an invite-only one: this test reads what Settings says
+        // about how the account got in, and a leftover key from whichever test ran before it would
+        // answer "API key" instead. The invite is seeded so the door is already open.
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val store = SettingsStore(ctx)
+        store.save(store.load().copy(invite = "GOODCD", apiKey = ""))
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = ActivityScenario.launch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("home-menu").fetchSemanticsNodes().isNotEmpty()
+        }
         // The menu button opens the recent chats sheet directly, and nothing under it moves: the
         // button's bounds are the same before and after, which is the check that the page did not
         // shift down the way the old drop-down panel pushed it.
