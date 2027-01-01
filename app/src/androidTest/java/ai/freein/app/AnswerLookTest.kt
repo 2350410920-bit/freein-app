@@ -162,7 +162,7 @@ class AnswerLookTest {
         // 3. The answer: bold without asterisks, a wide table as rows, the command as a card.
         compose.waitUntil(30_000) {
             runCatching {
-                compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("answer", useUnmergedTree = true))
+                compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("answer"))
                 compose.onAllNodesWithTag("answer").fetchSemanticsNodes().isNotEmpty()
             }.getOrDefault(false)
         }
@@ -203,7 +203,7 @@ class AnswerLookTest {
             compose.onAllNodesWithTag("activity-write_file", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
         )
 
-        compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("code-block", useUnmergedTree = true))
+        compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("code-block"))
         Thread.sleep(400)
         shot("73-answer-code")
     }
