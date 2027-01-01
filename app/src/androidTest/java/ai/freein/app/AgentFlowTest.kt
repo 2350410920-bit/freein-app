@@ -60,6 +60,8 @@ class AgentFlowTest {
     private val holdChat = java.util.concurrent.atomic.AtomicBoolean(false)
     // Refuses the chat endpoint with the endpoint's own JSON, to see what reaches the screen.
     private val refuseChat = java.util.concurrent.atomic.AtomicBoolean(false)
+    // A refusal that is about the request, not the session.
+    private val refuseChatPlain = java.util.concurrent.atomic.AtomicBoolean(false)
     // How many times the app asked for a session again after a refusal.
     private val claimCalls = AtomicInteger(0)
     // The bodies the app actually posted to /chat/completions, so a test can read the wire shape
@@ -106,7 +108,16 @@ class AgentFlowTest {
                     path.endsWith("/chat/completions") && refuseChat.get() -> MockResponse()
                         .setResponseCode(403)
                         .setHeader("Content-Type", "application/json")
-                        .setBody("{\"ok\":false,\"code\":\"expired\",\"error\":\"\"}")
+                        // The endpoint's own body when the session is what failed. The app only
+                        // spends the code again for this shape, so the mock has to send it.
+                        .setBody("{\"ok\":false,\"code\":\"invalid_session\",\"error\":\"\"}")
+
+                    // A refusal that says nothing about the session. With a token in hand the app
+                    // must not re-claim for this: re-claiming spends the code.
+                    path.endsWith("/chat/completions") && refuseChatPlain.get() -> MockResponse()
+                        .setResponseCode(401)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody("{\"ok\":false,\"code\":\"bad_request\",\"error\":\"\"}")
 
                     path.endsWith("/chat/completions") && holdChat.get() -> MockResponse()
                         .setResponseCode(200)
@@ -835,6 +846,43 @@ class AgentFlowTest {
                 .fetchSemanticsNodes().isNotEmpty()
         )
         refuseChat.set(false)
+    }
+
+    /**
+     * A refusal that says nothing about the session must not spend the code. Re-claiming is what
+     * turned a good token into "this code has already been used" for Ash, so this asserts the app
+     * keeps its token and its code and says the refusal instead.
+     */
+    @Test
+    fun aPlainRefusalDoesNotSpendTheCode() {
+        refuseChatPlain.set(true)
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", name = "", sessionToken = "fi_s_testtoken") }
+        val before = claimCalls.get()
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = relaunch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("input").performTextInput("say hello")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("did not accept", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(
+            "the code was spent on a refusal that was not about the session",
+            before,
+            claimCalls.get(),
+        )
+        assertEquals(
+            "the token was dropped although the server never said the session was gone",
+            "fi_s_testtoken",
+            SettingsStore(ctx).load().sessionToken,
+        )
+        shot("72-plain-refusal-keeps-token")
+        refuseChatPlain.set(false)
     }
 
     /**
