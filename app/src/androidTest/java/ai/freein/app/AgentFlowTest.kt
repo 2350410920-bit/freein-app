@@ -424,8 +424,12 @@ class AgentFlowTest {
         shot("85-recent-after-restart")
         // The row has to open that conversation, not just name it. Nothing is on the screen behind
         // the sheet, so the one match is the row itself.
-        compose.onAllNodesWithText("read notes.txt and add bread", substring = true).onFirst().performClick()
-        Thread.sleep(1200)
+        // The row itself, by its own tag: a tap on the text inside it was swallowed here once
+        // already, and the row is the thing that carries the click.
+        compose.onAllNodesWithTag("recent-row").onFirst().performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isEmpty()
+        }
         shot("85b-after-row-tap")
         compose.waitUntil(20_000) { scrollToText("Done. notes.txt now has bread") }
         assertTrue(
