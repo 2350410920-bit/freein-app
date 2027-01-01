@@ -69,6 +69,9 @@ class AgentFlowTest {
     // The bodies the app actually posted to /chat/completions, so a test can read the wire shape
     // rather than the Kotlin objects that produced it.
     private val chatBodies = java.util.Collections.synchronizedList(mutableListOf<String>())
+    // The bodies the app posted to /api/app/claim, for the same reason: the wire shape, not the
+    // Kotlin objects that produced it.
+    private val claimBodies = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     @Before
     fun setUp() {
@@ -80,7 +83,16 @@ class AgentFlowTest {
                     path.endsWith("/api/app/claim") -> {
                         claimCalls.incrementAndGet()
                         val body = request.body.readUtf8()
-                        if (body.contains("GOODCD")) {
+                        claimBodies.add(body)
+                        // A claim that carries an ID token is the Google path: the token is what
+                        // binds the code to an account, and the answer names that account.
+                        if (body.contains("id_token")) {
+                            MockResponse().setResponseCode(200)
+                                .setHeader("Content-Type", "application/json")
+                                .setBody(
+                                    """{"ok":true,"inside":true,"used":true,"token":"fi_s_googletoken","token_expires_in":3600,"email":"ash@example.com"}""",
+                                )
+                        } else if (body.contains("GOODCD")) {
                             MockResponse().setResponseCode(200)
                                 .setHeader("Content-Type", "application/json")
                                 .setBody("{\"ok\":true,\"token\":\"fi_s_testtoken\"}")
@@ -326,6 +338,33 @@ class AgentFlowTest {
             compose.onAllNodesWithText("…").fetchSemanticsNodes().size,
         )
         shot("54-chat-failed-send")
+    }
+
+    /**
+     * The Google half of the claim, against the endpoint's deployed contract: the ID token travels
+     * as `id_token` beside the code, and the account the server bound it to comes back as `email`.
+     * The picker itself needs Play Services and a real account, so that part is Ash's phone; what
+     * is proved here is what the app puts on the wire and what it reads back.
+     */
+    @Test
+    fun theClaimCarriesTheIdTokenAndKeepsTheEmail() {
+        val base = server.url("/v1").toString()
+        val outcome = ai.freein.app.ui.claim(base, "TEST-INVITE", "eyJhbGciOiJSUzI1NiJ9.payload.sig")
+        assertTrue("the claim refused a token the endpoint accepts: $outcome", outcome is ai.freein.app.ui.Claim.Ok)
+        val ok = outcome as ai.freein.app.ui.Claim.Ok
+        assertEquals("fi_s_googletoken", ok.token)
+        assertEquals("the bound account was not read from the claim", "ash@example.com", ok.email)
+
+        val sent = synchronized(claimBodies) { claimBodies.lastOrNull().orEmpty() }
+        assertTrue("the token did not go as id_token: $sent", sent.contains("\"id_token\":\"eyJhbGciOiJSUzI1NiJ9.payload.sig\""))
+        assertTrue("the code did not go with it: $sent", sent.contains("\"code\":\"TEST-INVITE\""))
+
+        // Afterwards the token alone is enough and no code is spent.
+        val again = ai.freein.app.ui.claim(base, "", "eyJhbGciOiJSUzI1NiJ9.payload.sig")
+        assertTrue(again is ai.freein.app.ui.Claim.Ok)
+        val second = synchronized(claimBodies) { claimBodies.lastOrNull().orEmpty() }
+        assertTrue("a second claim should carry no code: $second", !second.contains("\"code\""))
+        assertTrue("a second claim should still carry the token: $second", second.contains("\"id_token\""))
     }
 
     /**
