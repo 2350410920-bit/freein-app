@@ -17,6 +17,14 @@ object D {
     val divider = Color(0xFF1D1D1D)   // rules inside the settings card
     val ring = Color(0xFF232323)      // the mascot's orbit rings
     val scrim = Color(0x99000000)     // behind the recent chats sheet
+    // The mascot's face, one colour per state. These are the only coloured things in the app: the
+    // chrome stays hue-free, so a state is still a word and a filled or empty mark everywhere else.
+    // All four are low-saturation and read as one face in four moods, not four mascots.
+    val faceIdle = Color(0xFFFFFFFF)     // white, as the frames draw it
+    val faceHappy = Color(0xFFFFF4E0)    // warm cream
+    val faceSurprised = Color(0xFFFFE6B8) // pale amber
+    val faceDozing = Color(0xFFD8D8D2)   // cool grey
+
     // type
     val ink = Color(0xFFF5F5F2)       // primary
     val ink2 = Color(0xFFA1A19F)      // secondary
