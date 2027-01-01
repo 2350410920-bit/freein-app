@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
@@ -56,6 +57,10 @@ class AgentFlowTest {
     private val chatCalls = AtomicInteger(0)
     // Holds the chat stream open so the ten-second waiting line can be seen on a real frame.
     private val holdChat = java.util.concurrent.atomic.AtomicBoolean(false)
+    // Refuses the chat endpoint with the endpoint's own JSON, to see what reaches the screen.
+    private val refuseChat = java.util.concurrent.atomic.AtomicBoolean(false)
+    // How many times the app asked for a session again after a refusal.
+    private val claimCalls = AtomicInteger(0)
 
     @Before
     fun setUp() {
@@ -65,11 +70,12 @@ class AgentFlowTest {
                 val path = request.path.orEmpty()
                 return when {
                     path.endsWith("/api/app/claim") -> {
+                        claimCalls.incrementAndGet()
                         val body = request.body.readUtf8()
                         if (body.contains("GOODCD")) {
                             MockResponse().setResponseCode(200)
                                 .setHeader("Content-Type", "application/json")
-                                .setBody("{\"ok\":true}")
+                                .setBody("{\"ok\":true,\"token\":\"fi_s_testtoken\"}")
                         } else {
                             MockResponse().setResponseCode(403)
                                 .setHeader("Content-Type", "application/json")
@@ -81,6 +87,22 @@ class AgentFlowTest {
                         .setResponseCode(200)
                         .setHeader("Content-Type", "application/json")
                         .setBody(MODELS)
+
+                    // The real server refuses a request that presents the code instead of the
+                    // token it minted, with this body. Enforcing it here is what makes the test
+                    // prove the fix rather than the patch reading well.
+                    path.endsWith("/chat/completions") &&
+                        request.getHeader("Authorization").orEmpty().let {
+                            it != "Bearer fi_s_testtoken" && it != "Bearer test-key"
+                        } -> MockResponse()
+                        .setResponseCode(403)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody("{\"ok\":false,\"error\":\"This request had neither a session token nor a key\"}")
+
+                    path.endsWith("/chat/completions") && refuseChat.get() -> MockResponse()
+                        .setResponseCode(403)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody("{\"ok\":false,\"code\":\"expired\",\"error\":\"\"}")
 
                     path.endsWith("/chat/completions") && holdChat.get() -> MockResponse()
                         .setResponseCode(200)
@@ -219,6 +241,7 @@ class AgentFlowTest {
 
     @Test
     fun agentListsReadsAndWritesWithApproval() {
+        seedNotes()
         compose.onNodeWithTag("input").performTextInput("read notes.txt and add bread to my list")
         compose.hideKeyboard() // otherwise the tap lands on the keyboard, not on send
         compose.onNodeWithTag("send").performClick()
@@ -384,8 +407,7 @@ class AgentFlowTest {
         // about how the account got in, and a leftover key from whichever test ran before it would
         // answer "API key" instead. The invite is seeded so the door is already open.
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val store = SettingsStore(ctx)
-        store.save(store.load().copy(invite = "GOODCD", apiKey = ""))
+        saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", sessionToken = "fi_s_testtoken") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = ActivityScenario.launch(intent)
@@ -514,6 +536,182 @@ class AgentFlowTest {
         }
         shot("26-stopped")
         holdChat.set(false)
+    }
+
+    /**
+     * Paste has to survive a real clipboard: a code with spaces and Thai around it still lands as
+     * six characters, and the error from a previous attempt goes away when it does.
+     */
+    @Test
+    fun pasteTakesSixCharactersAndClearsTheError() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        saveSettings(ctx) { copy(invite = "", apiKey = "", name = "") }
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = ActivityScenario.launch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+        }
+        // A wrong code first, so there is an error on screen for Paste to clear.
+        compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
+        compose.onNodeWithTag("invite-code").performImeAction()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("invite-code").performTextClearance()
+        // Now a messy clipboard: spaces, Thai, lowercase, and the code buried inside it.
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("code", "  \u0e01\u0e02\u0e04 goodcd  "))
+        }
+        compose.onNodeWithTag("invite-paste").performClick()
+        compose.waitForIdle()
+        Thread.sleep(600)
+        shot("29-invite-paste")
+        compose.onNodeWithTag("invite-code").assertTextEquals("GOODCD")
+        assertTrue(
+            "the error stayed on screen after a good paste",
+            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isEmpty()
+        )
+    }
+
+    /**
+     * A refusal has to arrive as one sentence a person can act on, and an expired invite session has
+     * to be renewed once before anything is said at all. The endpoint answers 403 with its own JSON,
+     * which is exactly the shape that used to land on the screen verbatim.
+     */
+    @Test
+    fun aRefusalIsASentenceAndTheSessionIsRenewedOnce() {
+        refuseChat.set(true)
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", name = "", sessionToken = "fi_s_testtoken") }
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = ActivityScenario.launch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        }
+        // No display name: the avatar has to be the mascot's face, not an empty ring.
+        shot("27-home-no-name")
+        compose.onNodeWithTag("input").performTextInput("say hello")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("did not accept", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("28-refusal")
+        // The app asked for the session again, once, before it showed anything.
+        assertTrue("the invite session was never renewed", claimCalls.get() >= 1)
+        // And what the person sees is a sentence, not the endpoint's JSON.
+        val jsonOnScreen = compose.onAllNodesWithText("{", substring = true).fetchSemanticsNodes().isNotEmpty()
+        assertTrue("the refusal reached the screen as JSON", !jsonOnScreen)
+        assertTrue(
+            compose.onAllNodesWithText("did not accept the invite code", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        )
+        refuseChat.set(false)
+    }
+
+    /**
+     * The one that matters: a claim, then a chat turn that the server actually accepts. The mock
+     * refuses any request that presents the invite code instead of the token the claim minted, with
+     * the same body the real endpoint sent Ash, so this fails if the app ever goes back to sending
+     * the code.
+     */
+    @Test
+    fun aClaimedSessionChats() {
+        seedNotes()
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "") }
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = ActivityScenario.launch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
+        compose.onNodeWithTag("invite-code").performImeAction()
+        try {
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (e: Throwable) {
+            // A frame of the stuck screen says more than a timeout does.
+            shot("32-claim-stuck")
+            throw e
+        }
+        // The claim reached the mock at all: without this a claim sent to the wrong URL shows up
+        // as a screen that never clears, which says nothing about why.
+        assertTrue("the claim never reached the mock", claimCalls.get() >= 1)
+        // The claim minted a token and the app kept it.
+        val stored = SettingsStore(ctx).load()
+        assertTrue("the claim's token was not stored", stored.sessionToken == "fi_s_testtoken")
+        compose.onNodeWithTag("input").performTextInput("say hello")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("send").performClick()
+        // Read the request before waiting on the screen: a wrong credential then reports itself as a
+        // wrong credential, instead of as a screen that stayed empty.
+        var sawChat = false
+        var auth: String? = null
+        val until = System.currentTimeMillis() + 20_000
+        while (System.currentTimeMillis() < until) {
+            val r = server.takeRequest(1, java.util.concurrent.TimeUnit.SECONDS) ?: continue
+            if (r.path.orEmpty().endsWith("/chat/completions")) {
+                sawChat = true
+                auth = r.getHeader("Authorization")
+                break
+            }
+        }
+        assertTrue("no chat request was recorded", sawChat)
+        assertTrue("the chat sent '${auth}' instead of the minted token", auth == "Bearer fi_s_testtoken")
+        // What the screen shows right after the accepted request, before any waiting: if the answer
+        // never lands, this frame says what the app did instead.
+        Thread.sleep(1500)
+        shot("34-claim-after-send")
+        // And the turn the server accepted lands on the screen and runs to the end: the answer
+        // streams, the agent asks before writing, and the write lands. The transcript is a lazy
+        // list, so each step scrolls to its text before looking for it - asking the composed nodes
+        // only is how this read as "the answer never arrived" while the turn was running fine.
+        try {
+            compose.waitUntil(30_000) { scrollToText("Reading the workspace") }
+        } catch (e: Throwable) {
+            shot("33-claim-no-answer")
+            throw e
+        }
+        shot("31-claimed-chat")
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("approve").fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("35-claim-approval")
+        compose.onNodeWithTag("approve").performClick()
+        try {
+            compose.waitUntil(30_000) { scrollToText("Done. notes.txt now has bread") }
+        } catch (e: Throwable) {
+            shot("36-claim-turn-stuck")
+            throw e
+        }
+        shot("37-claim-turn-done")
+    }
+
+    /**
+     * Settings for one test, with the mock's address pinned in the store as well as on the launch
+     * intent. The invite screen claims against the saved base URL, not the launch extra, so a store
+     * left on the production URL would send the claim to the real endpoint and read back as
+     * "Could not reach freein" instead of exercising the mock.
+     */
+    private fun saveSettings(ctx: Context, edit: AppSettings.() -> AppSettings) {
+        val store = SettingsStore(ctx)
+        store.save(store.load().copy(baseUrl = server.url("/v1").toString()).edit())
+    }
+
+    /**
+     * The agent's scratch file, back to its starting contents. Two tests now approve a write to it,
+     * so whichever runs second would otherwise see an empty diff and read as a broken approval.
+     */
+    private fun seedNotes() {
+        val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "workspace")
+        dir.mkdirs()
+        File(dir, "notes.txt").writeText("Shopping list\n- coffee\n- oat milk\n")
     }
 
     private fun shot(name: String) {

@@ -43,6 +43,10 @@ object Session {
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
-    /** Everything the app can present: a key if one was given, otherwise the invite. */
-    fun credential(apiKey: String, invite: String): String = apiKey.ifBlank { invite }
+    /**
+     * What goes in the Authorization header: the person's own key if they brought one, otherwise the
+     * session token the claim minted. The code itself is never the credential - sending it was the
+     * bug behind "This request had neither a session token nor a key".
+     */
+    fun credential(apiKey: String, sessionToken: String): String = apiKey.ifBlank { sessionToken }
 }

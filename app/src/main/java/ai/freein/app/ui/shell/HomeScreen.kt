@@ -147,9 +147,12 @@ fun HomeScreen(
                     .clickable { onOpenSettings() },
                 contentAlignment = Alignment.Center,
             ) {
-                // The initial is the account's, not a decoration: with no name from the server the
-                // circle stays empty rather than showing a letter nobody signed in with.
-                if (userName.isNotBlank()) {
+                // The initial is the account's, not a decoration. With no name the circle shows the
+                // mascot's face instead of an empty ring: a stroked circle with nothing in it reads
+                // as a control that failed to load.
+                if (userName.isBlank()) {
+                    MascotFace(size = 20.dp, mood = Mood.Idle)
+                } else {
                     Text(
                         userName.take(1).uppercase(),
                         color = D.ink,
@@ -266,6 +269,7 @@ private fun Composer(
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
     LaunchedEffect(requestFocus) {
         if (requestFocus) {
             focusRequester.requestFocus()
@@ -291,7 +295,11 @@ private fun Composer(
                 textStyle = TextStyle(color = D.ink, fontSize = D.tBody, fontFamily = Manrope),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(D.ink),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSend() }),
+                keyboardActions = KeyboardActions(onSend = {
+                    // A short tick, not a buzz: the platform's own "this happened" feel.
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSend()
+                }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("input"),
             )
         }
@@ -301,7 +309,10 @@ private fun Composer(
                 .clip(CircleShape)
                 .background(D.ink)
                 .testTag("send")
-                .clickable { onSend() },
+                .clickable {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSend()
+                },
             contentAlignment = Alignment.Center,
         ) {
             ArrowUp(D.bg)

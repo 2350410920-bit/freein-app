@@ -36,6 +36,14 @@ import androidx.compose.ui.unit.Dp
  */
 enum class Mood { Idle, Happy, Surprised, Dozing }
 
+/** The face's colour follows its state; nothing else in the app is coloured. */
+fun faceColour(mood: Mood): Color = when (mood) {
+    Mood.Idle -> D.faceIdle
+    Mood.Happy -> D.faceHappy
+    Mood.Surprised -> D.faceSurprised
+    Mood.Dozing -> D.faceDozing
+}
+
 private const val UNITS = 144f
 
 @Composable
@@ -46,7 +54,7 @@ fun MascotFace(
     eyeDx: Float = 0f,
     eyeDy: Float = 0f,
     blinking: Boolean = false,
-    disc: Color = Color.White,
+    disc: Color = faceColour(mood),
     ink: Color = D.bg,
 ) {
     Canvas(modifier = modifier) {

@@ -41,14 +41,14 @@ import okhttp3.RequestBody.Companion.toRequestBody
  * codes and there is no list in the app to fall out of date.
  */
 @Composable
-fun InviteGate(baseUrl: String, onAccepted: (code: String, name: String) -> Unit) {
+fun InviteGate(baseUrl: String, onAccepted: (code: String, token: String, name: String) -> Unit) {
     // The design's invite screen; the claim call and its rules are unchanged.
     ai.freein.app.ui.shell.InviteScreen(baseUrl = baseUrl, onAccepted = onAccepted)
 }
 
 sealed interface Claim {
     /** The code is good. [name] is what the server calls the account, or empty if it did not say. */
-    data class Ok(val name: String = "") : Claim
+    data class Ok(val token: String = "", val name: String = "") : Claim
     data class Rejected(val message: String) : Claim
     data object Unreachable : Claim
 }
@@ -77,7 +77,7 @@ fun claim(baseUrl: String, code: String): Claim {
         client.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
             when {
-                response.isSuccessful -> Claim.Ok(nameFrom(text))
+                response.isSuccessful -> Claim.Ok(tokenFrom(text), nameFrom(text))
                 response.code == 403 || response.code == 400 -> {
                     val message = Regex("\"error\"\\s*:\\s*\"([^\"]*)\"").find(text)?.groupValues?.get(1)
                     Claim.Rejected(if (message.isNullOrBlank()) "That code is not one of ours." else message)
@@ -89,6 +89,10 @@ fun claim(baseUrl: String, code: String): Claim {
         Claim.Unreachable
     }
 }
+
+/** The session token: a string under "token". Without it every later call is refused. */
+private fun tokenFrom(body: String): String =
+    Regex("\"token\"\\s*:\\s*\"([^\"]*)\"").find(body)?.groupValues?.get(1)?.trim().orEmpty()
 
 /** The server may name the account; nothing here depends on it saying so. */
 private fun nameFrom(body: String): String =

@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -210,7 +211,7 @@ class ChatViewModel(
         }
     }
 
-    private suspend fun runAgent(settings: AppSettings) {
+    private suspend fun runAgent(settings: AppSettings, retried: Boolean = false) {
         var step = 0
         try {
             while (step < MAX_STEPS) {
@@ -299,6 +300,37 @@ class ChatViewModel(
             _state.update { it.copy(running = false) }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: ai.freein.app.net.HttpRefusal) {
+            // An invite session expires. A refusal once is not a permanent refusal, so the app asks
+            // for the session again with the code it already holds and tries the turn one more time
+            // before it says anything to the person.
+            val canRenew = (e.code == 401 || e.code == 403) && settings.invite.isNotBlank() && !retried
+            if (canRenew) {
+                val renewed = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    claim(settings.baseUrl, settings.invite)
+                }
+                if (renewed is Claim.Ok && renewed.token.isNotBlank()) {
+                    // The new token is the credential for the retry: keep it, or the next turn is
+                    // refused exactly the way this one was.
+                    val fresh = settings.copy(sessionToken = renewed.token)
+                    store.save(fresh)
+                    _state.update { it.copy(settings = fresh) }
+                    runAgent(fresh, retried = true)
+                    return
+                }
+            }
+            _state.update { s ->
+                s.copy(
+                    messages = s.messages + UiMessage(
+                        role = "error",
+                        text = Failures.refusal(e.code, e.body, settings.invite),
+                        error = true,
+                    ),
+                    running = false,
+                    waiting = false,
+                    turnFailed = true,
+                )
+            }
         } catch (e: Exception) {
             // Ninety seconds of silence and a dead upstream arrive here as the same thing: the
             // turn produced no answer. Say that in words a person can act on, not the exception.

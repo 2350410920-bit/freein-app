@@ -22,10 +22,13 @@ $A install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.a
 $A shell am instrument -w -e class ai.freein.app.AgentFlowTest ai.freein.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.txt
 grep -q 'OK (' instrumentation.txt || R=1
 
+# Pull whatever the tests wrote. This used to be a fixed list of names, which silently dropped
+# every new frame - the one taken at the moment a test failed included.
 mkdir -p shots
-for f in 0-home 1-streaming 10-invite-rejected 11-invite-accepted 11a-after-good-code 18-recent 19-settings 19b-settings-name 19c-mascot-pat 2-approval 21-chat 21-home-keyboard-closed 21-home-keyboard-open 25-waiting 26-stopped 3-done 4-failure 4a-no-stream 5-empty-portrait 6-empty-landscape 7-empty-keyboard 8-bot-message 9-invite-wrong; do
-  $A exec-out run-as ai.freein.app cat "files/shots/$f.png" > "shots/$f.png" 2>/dev/null
-  [ "$(head -c 8 "shots/$f.png" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] || rm -f "shots/$f.png"
+for f in $($A shell run-as ai.freein.app ls files/shots 2>/dev/null | tr -d '\r'); do
+  case "$f" in *.png) ;; *) continue ;; esac
+  $A exec-out run-as ai.freein.app cat "files/shots/$f" > "shots/$f" 2>/dev/null
+  [ "$(head -c 8 "shots/$f" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] || rm -f "shots/$f"
 done
 
 # P0 acceptance: the operator console is gone from the end-user app. The invite gate is
@@ -93,6 +96,11 @@ else
   # upgrade proof is skipped and the log says so.
   echo "STEP1-SKIPPED could not fetch the previous release to install over"
 fi
+
+# The launcher's own drawing of our icon, which is the only honest way to see the adaptive mask.
+$A shell input keyevent KEYCODE_HOME || true
+sleep 4
+$A exec-out screencap -p > shots/30-launcher.png || true
 
 $A logcat -d -t 4000 > logcat.txt
 ls -la shots

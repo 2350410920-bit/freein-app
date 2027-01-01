@@ -96,6 +96,15 @@ fun ChatScreen(
     onBack: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
+    // An error in the conversation is felt as well as read: one short buzz, the platform's own
+    // "something went wrong" feel, and only when a new error appears.
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val lastError = state.messages.lastOrNull()?.takeIf { it.error }
+    LaunchedEffect(lastError?.id) {
+        if (lastError != null) {
+            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        }
+    }
     var input by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -605,6 +614,9 @@ internal fun segments(text: String): List<Segment> {
 private fun CodeCard(code: String) {
     val c = Freein.colors
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    // Read here, in the composable: LocalHapticFeedback.current is a composable getter and cannot be
+    // called from inside the click lambda the patch put it in.
+    val copyHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -624,7 +636,13 @@ private fun CodeCard(code: String) {
                 fontSize = 12.sp,
                 color = c.ink2,
                 modifier = Modifier
-                    .clickable { clipboard.setText(androidx.compose.ui.text.AnnotatedString(code)) }
+                    .clickable {
+                        // Copying is a thing that happened; say so with the platform's short tick.
+                        copyHaptics.performHapticFeedback(
+                            androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
+                        )
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(code))
+                    }
                     .testTag("copy"),
             )
         }
