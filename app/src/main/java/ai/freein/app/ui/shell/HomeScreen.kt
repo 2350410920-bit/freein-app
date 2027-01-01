@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -104,9 +105,13 @@ fun HomeScreen(
     // IME inset on one curve, so nothing jumps when the keyboard arrives.
     val density = LocalDensity.current
     val imeBottom = WindowInsets.ime.getBottom(density)
+    // With the keyboard down the IME inset is zero, and zero is not "clear of the system": the
+    // composer would sit under the gesture bar. Take whichever is taller - the keyboard already
+    // covers the navigation bar when it is up, so this never double-counts.
+    val navBottom = WindowInsets.navigationBars.getBottom(density)
     val keyboardUp = imeBottom > 0
     val imePad by animateDpAsState(
-        with(density) { imeBottom.toDp() },
+        with(density) { maxOf(imeBottom, navBottom).toDp() },
         animationSpec = tween(220),
         label = "ime",
     )

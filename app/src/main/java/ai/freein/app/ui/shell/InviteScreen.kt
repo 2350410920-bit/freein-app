@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -136,6 +137,9 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, token: String, name
             .background(D.bg)
             .statusBarsPadding()
             .imePadding()
+            // Without this the Continue button sits under the gesture bar: the IME inset is zero
+            // whenever the keyboard is down, and down is exactly when the button is the only way on.
+            .navigationBarsPadding()
             .padding(horizontal = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
