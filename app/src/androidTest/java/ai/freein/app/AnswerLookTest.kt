@@ -147,14 +147,14 @@ class AnswerLookTest {
         )
         assertTrue(
             "a collapsed line must not show the tool output",
-            compose.onAllNodesWithTag("tool-detail").fetchSemanticsNodes().isEmpty(),
+            compose.onAllNodesWithTag("tool-detail", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
         )
         shot("70-tool-collapsed")
 
         // 2. Tapping it opens the output.
         compose.onNodeWithTag("activity-read_file").performClick()
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("tool-detail").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("tool-detail", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         shot("71-tool-expanded")
         compose.onNodeWithTag("activity-read_file").performClick()
@@ -162,7 +162,7 @@ class AnswerLookTest {
         // 3. The answer: bold without asterisks, a wide table as rows, the command as a card.
         compose.waitUntil(30_000) {
             runCatching {
-                compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("answer"))
+                compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("answer", useUnmergedTree = true))
                 compose.onAllNodesWithTag("answer").fetchSemanticsNodes().isNotEmpty()
             }.getOrDefault(false)
         }
@@ -175,11 +175,11 @@ class AnswerLookTest {
         )
         assertTrue(
             "a six-column table has to be laid out as rows on a phone",
-            compose.onAllNodesWithTag("table-rows").fetchSemanticsNodes().isNotEmpty(),
+            compose.onAllNodesWithTag("table-rows", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
         )
         assertTrue(
             "a closed fence is a code block with a copy button",
-            compose.onAllNodesWithTag("code-block").fetchSemanticsNodes().isNotEmpty(),
+            compose.onAllNodesWithTag("code-block", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
         )
         assertTrue(
             "the app has to opt in to labels on every request",
@@ -189,7 +189,7 @@ class AnswerLookTest {
         // is the auto-approve default proved end to end rather than only in the setting's logic.
         assertTrue(
             "auto-approve is on by default, so no approval dialog should ever appear",
-            compose.onAllNodesWithTag("approve").fetchSemanticsNodes().isEmpty(),
+            compose.onAllNodesWithTag("approve", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
         )
         assertTrue(
             "the write should have happened without a prompt",
@@ -200,10 +200,10 @@ class AnswerLookTest {
         )
         assertTrue(
             "the write is a line of its own, collapsed like the read",
-            compose.onAllNodesWithTag("activity-write_file").fetchSemanticsNodes().isNotEmpty(),
+            compose.onAllNodesWithTag("activity-write_file", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
         )
 
-        compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("code-block"))
+        compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("code-block", useUnmergedTree = true))
         Thread.sleep(400)
         shot("73-answer-code")
     }
