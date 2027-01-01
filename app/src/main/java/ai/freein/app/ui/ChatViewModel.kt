@@ -66,6 +66,9 @@ data class ApprovalRequest(
     val diff: String? = null,
 )
 
+/** A conversation on this phone, as Recent lists it: the id is what opens it, the title is what it says. */
+data class RecentThread(val id: String, val title: String)
+
 data class ChatUiState(
     val messages: List<UiMessage> = emptyList(),
     val activity: List<ActivityItem> = emptyList(),
@@ -79,6 +82,8 @@ data class ChatUiState(
     val settings: AppSettings = AppSettings(),
     val approval: ApprovalRequest? = null,
     val workspacePath: String = "",
+    /** The conversations on this phone, newest first, for the Recent sheet. */
+    val recent: List<RecentThread> = emptyList(),
 )
 
 class ChatViewModel(
@@ -88,6 +93,10 @@ class ChatViewModel(
 ) : AndroidViewModel(app) {
 
     private val store = SettingsStore(app)
+    // The transcript, on disk. Before this the conversation lived only in this process, so an
+    // update or a force-stop took it - which is what Ash hit tonight, with an empty Recent to match.
+    private val chats = ChatStore(app)
+    private var threadId: String = UUID.randomUUID().toString()
     private val client = FreeinClient()
     val workspace = Workspace(File(app.filesDir, "workspace"))
 
@@ -107,10 +116,127 @@ class ChatViewModel(
             baseUrl = overrideBaseUrl ?: saved.baseUrl,
             apiKey = overrideApiKey ?: saved.apiKey,
         )
+        // Put back the thread that was open when the app last ran, and the list of the others.
+        val stored = chats.load()
+        val open = chats.openThread(stored)
         _state.update {
-            it.copy(settings = settings, workspacePath = workspace.root.absolutePath)
+            it.copy(
+                settings = settings,
+                workspacePath = workspace.root.absolutePath,
+                messages = open?.messages?.map { m ->
+                    UiMessage(id = m.id, turnId = m.turnId, role = m.role, text = m.text, error = m.error, stopped = m.stopped)
+                }.orEmpty(),
+                activity = open?.activity?.map { a ->
+                    ActivityItem(id = a.id, turnId = a.turnId, tool = a.tool, title = a.title, detail = a.detail, label = a.label, ok = a.ok, pending = a.pending)
+                }.orEmpty(),
+                recent = stored.threads.sortedByDescending { it.updatedAt }
+                    .map { RecentThread(it.id, it.title) },
+            )
+        }
+        if (open != null) {
+            threadId = open.id
+            // The model's own memory of the conversation is rebuilt from what was said, so a
+            // reopened thread continues instead of starting over with the same screen.
+            history.clear()
+            open.messages.filter { it.role == "user" || it.role == "assistant" }
+                .filter { it.text.isNotBlank() }
+                .forEach { m -> history.add(ChatMessage(role = m.role, content = m.text)) }
+        }
+        // Written after a short quiet period rather than on every token: a streaming answer changes
+        // the state dozens of times a second and each write is a whole file.
+        viewModelScope.launch {
+            var lastWrite = 0L
+            var lastShape = -1
+            var pendingWrite: Job? = null
+            state.collect { snapshot ->
+                val shape = snapshot.messages.size * 1000 + snapshot.activity.size
+                val now = System.currentTimeMillis()
+                // A bubble appearing is the moment that must not be lost: it is written at once, so
+                // sending a message and losing the app a moment later still keeps the message. Text
+                // still arriving into a bubble that is already there is written once it goes quiet.
+                if (shape != lastShape || now - lastWrite >= 500) {
+                    lastShape = shape
+                    lastWrite = now
+                    pendingWrite?.cancel()
+                    pendingWrite = null
+                    persist(snapshot)
+                } else {
+                    pendingWrite?.cancel()
+                    pendingWrite = viewModelScope.launch {
+                        delay(400)
+                        persist(_state.value)
+                    }
+                }
+            }
         }
         refreshModels()
+    }
+
+    /**
+     * Writes the open thread and the list of the others. The open one is written even when it is
+     * the only one, and the list is capped so a long history cannot grow without bound.
+     */
+    private fun persist(s: ChatUiState) {
+        if (s.messages.isEmpty()) return
+        try {
+            val title = s.messages.firstOrNull { it.role == "user" }
+                ?.text?.lineSequence()?.firstOrNull()?.trim()?.take(80).orEmpty()
+            val thread = StoredThread(
+                id = threadId,
+                title = title,
+                updatedAt = System.currentTimeMillis(),
+                messages = s.messages.map {
+                    StoredMessage(id = it.id, turnId = it.turnId, role = it.role, text = it.text, error = it.error, stopped = it.stopped)
+                },
+                activity = s.activity.map {
+                    StoredActivity(id = it.id, turnId = it.turnId, tool = it.tool, title = it.title, detail = it.detail, label = it.label, ok = it.ok, pending = it.pending)
+                },
+            )
+            val previous = chats.load().threads.filterNot { it.id == threadId }
+            val all = (listOf(thread) + previous).sortedByDescending { it.updatedAt }.take(20)
+            chats.save(StoredChats(openThreadId = threadId, threads = all))
+            val recent = all.map { RecentThread(it.id, it.title) }
+            // Only when it actually changed: this runs inside a collector of the state it updates,
+            // and an unconditional update here would write forever.
+            if (recent != _state.value.recent) {
+                _state.update { it.copy(recent = recent) }
+            }
+        } catch (e: Exception) {
+            // Losing the transcript is bad; crashing the chat over it is worse.
+        }
+    }
+
+    /**
+     * Opens a conversation from Recent. The one being left is written first, so switching between
+     * chats never loses either, and the model's memory is rebuilt from the reopened thread's own
+     * words so it continues that conversation instead of the last one.
+     */
+    fun openThread(id: String) {
+        if (id == threadId) return
+        val stored = chats.load()
+        val target = stored.threads.firstOrNull { it.id == id } ?: return
+        runJob?.cancel()
+        runJob = null
+        persist(_state.value)
+        threadId = target.id
+        history.clear()
+        target.messages.filter { it.role == "user" || it.role == "assistant" }
+            .filter { it.text.isNotBlank() }
+            .forEach { m -> history.add(ChatMessage(role = m.role, content = m.text)) }
+        runCatching { chats.save(chats.load().copy(openThreadId = target.id)) }
+        _state.update { s ->
+            s.copy(
+                messages = target.messages.map {
+                    UiMessage(id = it.id, turnId = it.turnId, role = it.role, text = it.text, error = it.error, stopped = it.stopped)
+                },
+                activity = target.activity.map {
+                    ActivityItem(id = it.id, turnId = it.turnId, tool = it.tool, title = it.title, detail = it.detail, label = it.label, ok = it.ok, pending = it.pending)
+                },
+                approval = null,
+                running = false,
+                waiting = false,
+            )
+        }
     }
 
     /** A new chat: the transcript and the model's memory of it both start empty. Files stay. */
@@ -120,6 +246,13 @@ class ChatViewModel(
         runJob?.cancel()
         runJob = null
         history.clear()
+        // The thread being left is written before the new one starts, so opening a new chat never
+        // loses the old one.
+        persist(_state.value)
+        threadId = UUID.randomUUID().toString()
+        // The empty chat is the open one from here on, so a relaunch after "New chat" opens a new
+        // chat rather than dropping the person back into the thread they just left.
+        runCatching { chats.save(chats.load().copy(openThreadId = threadId)) }
         _state.update {
             it.copy(messages = emptyList(), activity = emptyList(), approval = null, running = false, waiting = false)
         }

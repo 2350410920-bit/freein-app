@@ -2,6 +2,7 @@ package ai.freein.app
 
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 
 /**
  * Closes the soft keyboard and waits until it is really gone.
@@ -22,4 +23,17 @@ fun ComposeTestRule.hideKeyboard(settleMs: Long = 800) {
     InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
     waitForIdle()
     Thread.sleep(settleMs)
+}
+
+/**
+ * Starts a test with no conversation on the phone.
+ *
+ * The store lives in the app's files directory, which outlives the activity a test drives, so
+ * without this one test's thread becomes the next test's restored conversation. That is exactly
+ * how a one-question conversation grew a second question's sponsor line, and how the restart test
+ * found another test's title where its own should have been.
+ */
+fun clearStoredChats() {
+    val files = InstrumentationRegistry.getInstrumentation().targetContext.filesDir
+    File(files, "chats").deleteRecursively()
 }

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -76,6 +77,7 @@ class AgentFlowTest {
 
     @Before
     fun setUp() {
+        clearStoredChats()
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -339,6 +341,60 @@ class AgentFlowTest {
             compose.onAllNodesWithText("…").fetchSemanticsNodes().size,
         )
         shot("54-chat-failed-send")
+    }
+
+    /**
+     * The conversation has to survive the app being restarted, because that is what an update is.
+     * Before 0.1.33 the transcript lived only in memory, so an update took it and Recent was a
+     * literal empty list - exactly what Ash hit when he updated and found his thread gone.
+     */
+    @Test
+    fun theConversationSurvivesARestart() {
+        compose.onNodeWithTag("input").performTextInput("read notes.txt and add bread to my list")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("send").performClick()
+        // The turn writes notes.txt behind an approval in this suite, so give it the approval.
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("approve").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("approve").performClick()
+        compose.waitUntil(30_000) { scrollToText("Done. notes.txt now has bread") }
+
+        // The same launch, again: nothing is sent, and the conversation has to be on the screen.
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+            .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
+        scenario = relaunch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("home-avatar").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("home-avatar").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("home-menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("home-menu").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(
+            "the conversation from before the restart is not in Recent",
+            compose.onAllNodesWithText("read notes.txt and add bread", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+        shot("85-recent-after-restart")
+        // The row has to open that conversation, not just name it. Nothing is on the screen behind
+        // the sheet, so the one match is the row itself.
+        compose.onAllNodesWithText("read notes.txt and add bread", substring = true).onFirst().performClick()
+        compose.waitUntil(20_000) { scrollToText("Done. notes.txt now has bread") }
+        assertTrue(
+            "the reopened conversation does not have the question in it",
+            scrollToText("read notes.txt and add bread to my list"),
+        )
+        shot("86-reopened-from-recent")
     }
 
     /**

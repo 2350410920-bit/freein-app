@@ -58,6 +58,7 @@ class AnswerLookTest {
 
     @Before
     fun setUp() {
+        clearStoredChats()
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -146,6 +147,10 @@ class AnswerLookTest {
         assertTrue(
             "agent activity must not be in the conversation at all",
             compose.onAllNodesWithTag("activity-read_file").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "a one-question conversation must not carry a sponsor line",
+            compose.onAllNodesWithTag("sponsored").fetchSemanticsNodes().isEmpty(),
         )
         shot("70-turn-closed")
 

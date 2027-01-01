@@ -22,8 +22,8 @@ android {
         applicationId = "ai.freein.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 32
-        versionName = "0.1.31"
+        versionCode = 34
+        versionName = "0.1.33"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
     }

@@ -169,7 +169,11 @@ fun ShellScreen(
                     !busy
                 },
                 onOpenSettings = { surface = "settings" },
-                recentTitles = emptyList(),
+                recent = state.recent,
+                onOpenThread = { id ->
+                    vm.openThread(id)
+                    surface = "chat"
+                },
             )
         }
     }
