@@ -73,6 +73,8 @@ fun SettingsScreen(
     autoApprove: Boolean,
     askWrite: Boolean,
     askShell: Boolean,
+    sessionToken: String,
+    onSignedOut: () -> Unit,
     onAutoApprove: (Boolean) -> Unit,
     onAskWrite: (Boolean) -> Unit,
     onAskShell: (Boolean) -> Unit,
@@ -94,6 +96,16 @@ fun SettingsScreen(
     val codeScope = rememberCoroutineScope()
     var nameDialog by remember { mutableStateOf(false) }
     var nameText by remember { mutableStateOf(userName) }
+    // Deleting is one confirmation and then a completion screen that says what went. The dialog
+    // cannot be dismissed by tapping outside it: the counts are the only honest statement of what
+    // was deleted, and they should not disappear under a stray tap.
+    var deleteOpen by remember { mutableStateOf(false) }
+    var deleteBusy by remember { mutableStateOf(false) }
+    var deleteSummary by remember { mutableStateOf<String?>(null) }
+    var deleteAccount by remember { mutableStateOf<String?>(null) }
+    var deleteReceipt by remember { mutableStateOf("") }
+    var deleteError by remember { mutableStateOf<String?>(null) }
+    val deleteScope = rememberCoroutineScope()
 
     Column(
         Modifier
@@ -175,6 +187,16 @@ fun SettingsScreen(
                 Divider()
             }
             SettingRow("Appearance", if (dark) "Dark" else "Light") { onToggleTheme() }
+            Divider()
+            // The door out of the account, not just out of the app. Sign out above leaves
+            // everything freein keeps where it is; this is the row that takes it away.
+            SettingRow("Delete my data", "Permanently", tag = "settings-delete") {
+                deleteSummary = null
+                deleteAccount = null
+                deleteReceipt = ""
+                deleteError = null
+                deleteOpen = true
+            }
             Divider()
             // Tools run as the task runs. Asking before each step is the safe default for a
             // stranger's code, but this app runs the person's own work in their own workspace,
@@ -361,6 +383,104 @@ fun SettingsScreen(
             },
             dismissButton = {
                 Text("Cancel", color = D.ink2, fontSize = D.tBody, modifier = Modifier.clickable { codeDialog = false }.padding(8.dp))
+            },
+        )
+    }
+
+    if (deleteOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!deleteBusy && deleteSummary == null) deleteOpen = false },
+            containerColor = D.surface,
+            title = { Text("Delete your data", color = D.ink, fontSize = D.tBody, fontWeight = FontWeight.Medium) },
+            text = {
+                Column {
+                    when {
+                        deleteBusy -> Text("Deleting...", color = D.ink2, fontSize = D.tLabel)
+                        deleteSummary != null -> {
+                            Text(deleteSummary!!, color = D.ink, fontSize = D.tBody)
+                            deleteAccount?.let { line ->
+                                Spacer(Modifier.height(D.gapXs))
+                                Text(line, color = D.ink2, fontSize = D.tLabel)
+                            }
+                            if (deleteReceipt.isNotBlank()) {
+                                Spacer(Modifier.height(D.gapXs))
+                                Text(
+                                    "Receipt $deleteReceipt",
+                                    color = D.ink3,
+                                    fontSize = 11.sp,
+                                    fontFamily = PlexMono,
+                                    modifier = Modifier.testTag("delete-receipt"),
+                                )
+                            }
+                            Spacer(Modifier.height(D.gapS))
+                            Text(
+                                "Signing out now. Nothing of yours is left on the server for this sign-in.",
+                                color = D.ink2,
+                                fontSize = D.tLabel,
+                            )
+                        }
+                        else -> {
+                            Text(
+                                "This deletes what freein keeps on the server for this sign-in:",
+                                color = D.ink2,
+                                fontSize = D.tLabel,
+                            )
+                            Spacer(Modifier.height(D.gapXs))
+                            Text("the conversation, the index built from it, the facts saved from it, and the sign-in record", color = D.ink, fontSize = D.tBody)
+                            Spacer(Modifier.height(D.gapS))
+                            Text("It cannot be undone.", color = D.ink2, fontSize = D.tLabel)
+                            deleteError?.let { message ->
+                                Spacer(Modifier.height(D.gapS))
+                                Text(
+                                    message,
+                                    color = D.ink,
+                                    fontSize = D.tLabel,
+                                    modifier = Modifier.testTag("delete-error"),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                when {
+                    deleteBusy -> TextButton(onClick = { }, enabled = false) { Text("Deleting...", color = D.ink3) }
+                    deleteSummary != null -> TextButton(
+                        onClick = {
+                            deleteOpen = false
+                            onSignedOut()
+                        },
+                        modifier = Modifier.testTag("delete-done"),
+                    ) { Text("Sign out", color = D.ink) }
+                    else -> TextButton(
+                        onClick = {
+                            deleteBusy = true
+                            deleteError = null
+                            deleteScope.launch {
+                                val outcome = ai.freein.app.net.deleteAccount(baseUrl, sessionToken)
+                                deleteBusy = false
+                                when (outcome) {
+                                    is ai.freein.app.net.DeleteOutcome.Done -> {
+                                        deleteSummary = ai.freein.app.net.deletedSummary(outcome)
+                                        deleteAccount = ai.freein.app.net.accountSummary(outcome.account)
+                                        deleteReceipt = outcome.receipt
+                                    }
+                                    is ai.freein.app.net.DeleteOutcome.Refused -> deleteError = outcome.message
+                                    is ai.freein.app.net.DeleteOutcome.Failed -> deleteError = outcome.message
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("delete-confirm"),
+                    ) { Text(if (deleteError == null) "Delete" else "Try again", color = D.ink) }
+                }
+            },
+            dismissButton = {
+                if (!deleteBusy && deleteSummary == null) {
+                    TextButton(
+                        onClick = { deleteOpen = false },
+                        modifier = Modifier.testTag("delete-cancel"),
+                    ) { Text("Cancel", color = D.ink2) }
+                }
             },
         )
     }

@@ -77,6 +77,10 @@ fun ShellScreen(
                 onAutoApprove = { on -> vm.updateSettings(state.settings.copy(autoApprove = on)) },
                 onAskWrite = { on -> vm.updateSettings(state.settings.copy(askWrite = on)) },
                 onAskShell = { on -> vm.updateSettings(state.settings.copy(askShell = on)) },
+                sessionToken = state.settings.sessionToken,
+                // Deleting signs the device out: the token stays valid on the server, so the local
+                // clear is what makes the app stop being signed in.
+                onSignedOut = onSignOut,
                 // A code entered here is a sign-in, exactly like the door at first launch: the token
                 // the claim mints is stored and used for every request after it, and a key the person
                 // typed earlier stops being the credential.

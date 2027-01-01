@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -87,6 +88,23 @@ class AgentFlowTest {
                             MockResponse().setResponseCode(403)
                                 .setHeader("Content-Type", "application/json")
                                 .setBody("{\"ok\":false,\"code\":\"unknown\",\"error\":\"That code is not one of ours.\"}")
+                        }
+                    }
+
+                    // Only a session deletes: a key is refused with the same 401 as no credential,
+                    // which is what the endpoint does.
+                    path.endsWith("/api/app/delete") -> {
+                        val auth = request.getHeader("Authorization").orEmpty()
+                        if (auth == "Bearer fi_s_testtoken") {
+                            MockResponse().setResponseCode(200)
+                                .setHeader("Content-Type", "application/json")
+                                .setBody(
+                                    """{"ok":true,"deleted":{"messages":2,"facts":0,"fact_history":0},"receipt":"5055d4dd8946a81dd20147b3de0cd747","account":"none"}""",
+                                )
+                        } else {
+                            MockResponse().setResponseCode(401)
+                                .setHeader("Content-Type", "application/json")
+                                .setBody("""{"ok":false,"error":"there is nothing signed in here to delete"}""")
                         }
                     }
 
@@ -308,6 +326,56 @@ class AgentFlowTest {
             compose.onAllNodesWithText("…").fetchSemanticsNodes().size,
         )
         shot("54-chat-failed-send")
+    }
+
+    /**
+     * The delete action: one confirmation naming what goes, the counts the server sent back, and
+     * then the device is signed out. A key must not delete, and the counts are shown rather than
+     * the word "deleted", because the counts are the only honest statement of what went.
+     */
+    @Test
+    fun deletingSaysWhatWentAndSignsOut() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        saveSettings(ctx) { copy(invite = "TEST-INVITE", apiKey = "", sessionToken = "fi_s_testtoken", name = "Ash") }
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = relaunch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("home-avatar").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("home-avatar").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("settings-delete").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("settings-delete").performScrollTo().performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("delete-confirm").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(
+            "the confirmation has to name the four things it takes",
+            compose.onAllNodesWithText("the conversation, the index built from it, the facts saved from it, and the sign-in record")
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
+        shot("76-delete-confirm")
+
+        compose.onNodeWithTag("delete-confirm").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("delete-done").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(
+            "the counts the server sent have to be on the screen",
+            compose.onAllNodesWithText("Deleted 2 messages", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+        shot("77-delete-done")
+
+        compose.onNodeWithTag("delete-done").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+        }
+        val stored = SettingsStore(ctx).load()
+        assertEquals("the session outlived the delete", "", stored.sessionToken)
+        assertEquals("the invite outlived the delete", "", stored.invite)
+        shot("78-after-delete")
     }
 
     /**
