@@ -296,6 +296,11 @@ class AgentFlowTest {
         }
         compose.onNodeWithTag("send").assertIsDisplayed()
         compose.onNodeWithTag("input").assertIsDisplayed()
+        // The page moves on a 220ms curve, so a frame taken the instant the chips disappear catches
+        // the composer mid-flight, behind the keyboard. Let it settle: the shot is the evidence, and
+        // evidence of a transition proves nothing about the state it lands in.
+        compose.waitForIdle()
+        Thread.sleep(900)
         shot("21-home-keyboard-open")
 
         compose.hideKeyboard()
