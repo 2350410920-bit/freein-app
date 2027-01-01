@@ -889,15 +889,6 @@ class AgentFlowTest {
         }
         assertTrue("no chat request was recorded", sawChat)
         assertTrue("the chat sent '${auth}' instead of the minted token", auth == "Bearer fi_s_testtoken")
-        // The wire shape, not the Kotlin objects that produced it: the gateway parses OpenAI tools
-        // and refuses the whole request when a tool has no "type". That refusal is what Ash's phone
-        // showed as "freein refused this request (HTTP 400)" on every turn that carried tools.
-        val withTools = synchronized(chatBodies) { chatBodies.filter { it.contains("\"tools\"") } }
-        assertTrue("no recorded request carried tools", withTools.isNotEmpty())
-        for (body in withTools) {
-            assertTrue("a tool went out without type 'function': $body", body.contains("\"type\":\"function\""))
-            assertTrue("a tool went out in the Anthropic shape: $body", !body.contains("input_schema"))
-        }
         // What the screen shows right after the accepted request, before any waiting: if the answer
         // never lands, this frame says what the app did instead.
         Thread.sleep(1500)
@@ -911,6 +902,20 @@ class AgentFlowTest {
         } catch (e: Throwable) {
             shot("33-claim-no-answer")
             throw e
+        }
+        // The wire shape, not the Kotlin objects that produced it: the gateway parses OpenAI tools
+        // and refuses the whole request when a tool has no "type". That refusal is what Ash's phone
+        // showed as "freein refused this request (HTTP 400)" on every turn that carried tools.
+        // Read it here rather than at the first request: takeRequest() returns as soon as the request
+        // is recorded, which can be before the dispatcher has copied its body.
+        compose.waitUntil(20_000) {
+            synchronized(chatBodies) { chatBodies.any { it.contains("\"tools\"") } }
+        }
+        val withTools = synchronized(chatBodies) { chatBodies.filter { it.contains("\"tools\"") } }
+        assertTrue("no recorded request carried tools", withTools.isNotEmpty())
+        for (body in withTools) {
+            assertTrue("a tool went out without type 'function': $body", body.contains("\"type\":\"function\""))
+            assertTrue("a tool went out in the Anthropic shape: $body", !body.contains("input_schema"))
         }
         shot("31-claimed-chat")
         compose.waitUntil(20_000) {
