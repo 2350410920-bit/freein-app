@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,7 +71,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     recentTitles: List<String> = emptyList(),
 ) {
-    var text by remember { mutableStateOf("") }
+    // The composer's text survives a rotation: it is the only copy of what was typed.
+    var text by rememberSaveable { mutableStateOf("") }
     var sheet by remember { mutableStateOf(false) }
     // "Start a chat" closes the sheet and puts the cursor where the typing goes, so the button does
     // what it says instead of leaving the person to find the field themselves.
