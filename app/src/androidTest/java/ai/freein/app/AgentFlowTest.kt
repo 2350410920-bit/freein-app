@@ -241,6 +241,7 @@ class AgentFlowTest {
 
     @Test
     fun agentListsReadsAndWritesWithApproval() {
+        seedNotes()
         compose.onNodeWithTag("input").performTextInput("read notes.txt and add bread to my list")
         compose.hideKeyboard() // otherwise the tap lands on the keyboard, not on send
         compose.onNodeWithTag("send").performClick()
@@ -619,6 +620,7 @@ class AgentFlowTest {
      */
     @Test
     fun aClaimedSessionChats() {
+        seedNotes()
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "") }
         val intent = Intent(ctx, MainActivity::class.java)
@@ -700,6 +702,16 @@ class AgentFlowTest {
     private fun saveSettings(ctx: Context, edit: AppSettings.() -> AppSettings) {
         val store = SettingsStore(ctx)
         store.save(store.load().copy(baseUrl = server.url("/v1").toString()).edit())
+    }
+
+    /**
+     * The agent's scratch file, back to its starting contents. Two tests now approve a write to it,
+     * so whichever runs second would otherwise see an empty diff and read as a broken approval.
+     */
+    private fun seedNotes() {
+        val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "workspace")
+        dir.mkdirs()
+        File(dir, "notes.txt").writeText("Shopping list\n- coffee\n- oat milk\n")
     }
 
     private fun shot(name: String) {
