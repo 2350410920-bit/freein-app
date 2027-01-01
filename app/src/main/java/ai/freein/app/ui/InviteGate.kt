@@ -97,7 +97,9 @@ fun claim(baseUrl: String, code: String): Claim {
             }
         }
     } catch (e: Exception) {
-        Claim.Unreachable
+        // The class, not an instance: `Claim.Unreachable` here is the companion-less data class and
+        // does not compile as a value.
+        Claim.Unreachable()
     }
 }
 
