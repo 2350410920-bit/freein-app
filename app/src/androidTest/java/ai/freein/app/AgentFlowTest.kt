@@ -289,6 +289,122 @@ class AgentFlowTest {
         shot("54-chat-failed-send")
     }
 
+    /**
+     * The Settings path he was missing: a person whose session has lapsed can enter the code they
+     * already have and end up signed in, with the token the claim mints stored. Before this the
+     * screen had an API key field and no code field at all, so a code typed there became the bearer
+     * token and every request was refused with "did not accept the invite code".
+     */
+    @Test
+    fun settingsCodeSignsIn() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        // Signed in on a code that has since stopped working, with a stale token.
+        saveSettings(ctx) { copy(invite = "OLDCD1", apiKey = "", sessionToken = "fi_s_stale", name = "") }
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = relaunch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("home-avatar").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("home-avatar").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("settings-code").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("settings-code").performClick()
+        compose.onNodeWithTag("settings-code-field").performTextInput("GOODCD")
+        shot("71-settings-code-dialog")
+        compose.onNodeWithTag("settings-code-save").performClick()
+        // The dialog closes only on a claim that came back with a session.
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("settings-code-field").fetchSemanticsNodes().isEmpty()
+        }
+        val stored = SettingsStore(ctx).load()
+        assertEquals("the code was not saved", "GOODCD", stored.invite)
+        assertEquals("the token the claim minted was not stored", "fi_s_testtoken", stored.sessionToken)
+        assertEquals("a stale key outlived the code", "", stored.apiKey)
+        assertTrue(
+            "the screen still does not say how the account got in",
+            compose.onAllNodesWithText("Signed in with an invite code").fetchSemanticsNodes().isNotEmpty(),
+        )
+        shot("71b-settings-code-signed-in")
+    }
+
+    /**
+     * The three candidate marks for the menu button, each in the real header at Ash's size, so he
+     * picks from frames rather than from a description. The mark is a saved setting, which is why
+     * this can come from one build.
+     */
+    @Test
+    fun menuMarks() {
+        for (kind in listOf("cards", "grid", "chevron")) {
+            val ctx = ApplicationProvider.getApplicationContext<Context>()
+            saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", sessionToken = "fi_s_testtoken") }
+            ctx.getSharedPreferences("freein", Context.MODE_PRIVATE)
+                .edit().putString("menu_mark", kind).apply()
+            val intent = Intent(ctx, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+            scenario = relaunch(intent)
+            compose.waitUntil(20_000) {
+                compose.onAllNodesWithTag("home-menu").fetchSemanticsNodes().isNotEmpty()
+            }
+            Thread.sleep(600)
+            shot("70-menu-$kind")
+        }
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("freein", Context.MODE_PRIVATE)
+            .edit().remove("menu_mark").apply()
+    }
+
+    /**
+     * The motion, as frames. A 90ms scale change is not something a still frame proves on its own,
+     * so the pressed frame is taken with the finger still down - down(), a beat, shot, then up() -
+     * and the transition frames are taken mid-flight and again once the screen has settled.
+     */
+    @Test
+    fun motionShots() {
+        // Held down, before the tap is released: the control is scaled and its fill has stepped.
+        compose.onNodeWithTag("home-menu").performTouchInput { down(center) }
+        // A single frame races the gesture: uiAutomation returns the last composited frame, and the
+        // one before the press landed is indistinguishable from "the press did nothing". Five frames
+        // across the first 200ms leave no room for that.
+        for (i in 0 until 5) {
+            Thread.sleep(40)
+            shot("55-pressed-$i")
+        }
+        compose.onNodeWithTag("home-menu").performTouchInput { up() }
+        // The sheet is composed the moment it starts arriving, so this frame is mid-slide.
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        // Same reason: the sheet is 200ms of travel, so take a few frames of it rather than one.
+        for (i in 0 until 4) {
+            shot("56-sheet-arriving-$i")
+            Thread.sleep(40)
+        }
+        Thread.sleep(700)
+        shot("56b-sheet-settled")
+        compose.onNodeWithTag("recent-scrim").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isEmpty()
+        }
+
+        // Settings, mid-arrival and settled.
+        compose.onNodeWithTag("home-avatar").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
+        }
+        for (i in 0 until 4) {
+            shot("57-settings-arriving-$i")
+            Thread.sleep(40)
+        }
+        Thread.sleep(700)
+        shot("57b-settings-settled")
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("home-avatar").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     /** The invite code is the door: a wrong code stops at the door, a good one opens it. */
     @Test
     fun inviteGate() {
