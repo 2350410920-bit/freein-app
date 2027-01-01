@@ -58,6 +58,7 @@ class AnswerLookTest {
 
     @Before
     fun setUp() {
+        clearStoredChats()
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
