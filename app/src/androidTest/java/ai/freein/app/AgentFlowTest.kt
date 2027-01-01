@@ -631,6 +631,9 @@ class AgentFlowTest {
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
+        // The chat's empty state, with the "Add your freein key" row: both now draw Mochi, and both
+        // are what a person sees before their first message.
+        shot("39-chat-empty-key-row")
         // No display name: the avatar has to be the mascot's face, not an empty ring. This asserts
         // it rather than leaving it to the frame: a 0x0 canvas renders nothing and no green run
         // would have said so.

@@ -35,47 +35,32 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import ai.freein.app.ui.shell.D
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Computer
-import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import ai.freein.app.ui.PlexMono
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -348,10 +333,12 @@ private fun EmptyState(onStarter: (String) -> Unit, modifier: Modifier = Modifie
                     )
                 }
                 if (mascot >= 40.dp) {
-                    Mascot(
-                        modifier = Modifier.padding(top = gapTop).size(mascot),
-                        color = c.ink,
-                        eyeColor = c.bg,
+                    // The same character as everywhere else. There used to be a second face here,
+                    // a blob with an antenna drawn from the web page's path, which made the app
+                    // hold two mascots at once.
+                    ai.freein.app.ui.shell.MascotFace(
+                        size = mascot,
+                        modifier = Modifier.padding(top = gapTop),
                     )
                 }
                 Text(
@@ -396,51 +383,6 @@ private fun DotGrid(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * The mascot, drawn from the same path the web page uses: a blob, two eyes, a smile and an
- * antenna. Scaled from its 120x120 viewBox, so it is the same character on both surfaces.
- */
-@Composable
-internal fun MascotPublic(modifier: Modifier = Modifier, color: Color, eyeColor: Color) =
-    Mascot(modifier = modifier, color = color, eyeColor = eyeColor)
-
-@Composable
-private fun Mascot(modifier: Modifier = Modifier, color: Color, eyeColor: Color) {
-    Canvas(modifier = modifier) {
-        val s = size.minDimension / 120f
-        fun p(x: Float, y: Float) = Offset(x * s, y * s)
-
-        // antenna
-        drawCircle(color, radius = 7f * s, center = p(89f, 13f))
-        val stem = Path().apply {
-            moveTo(60f * s, 34f * s)
-            cubicTo(54f * s, 20f * s, 66f * s, 8f * s, 78f * s, 16f * s)
-        }
-        drawPath(stem, color, style = Stroke(width = 4.5f * s, cap = StrokeCap.Round))
-
-        // body: the same four curves as the page's path, not an oval that stands in for it
-        val body = Path().apply {
-            moveTo(60f * s, 31f * s)
-            cubicTo(91f * s, 31f * s, 106f * s, 50f * s, 106f * s, 73f * s)
-            cubicTo(106f * s, 98f * s, 87f * s, 111f * s, 60f * s, 111f * s)
-            cubicTo(33f * s, 111f * s, 14f * s, 98f * s, 14f * s, 73f * s)
-            cubicTo(14f * s, 50f * s, 29f * s, 31f * s, 60f * s, 31f * s)
-            close()
-        }
-        drawPath(body, color)
-
-        // eyes
-        drawOval(eyeColor, topLeft = p(39f, 58f), size = Size(12f * s, 18f * s))
-        drawOval(eyeColor, topLeft = p(69f, 58f), size = Size(12f * s, 18f * s))
-
-        // smile
-        val smile = Path().apply {
-            moveTo(51f * s, 85f * s)
-            quadraticBezierTo(60f * s, 93f * s, 69f * s, 85f * s)
-        }
-        drawPath(smile, eyeColor, style = Stroke(width = 4.5f * s, cap = StrokeCap.Round))
-    }
-}
 
 @Composable
 private fun Starter(
@@ -492,7 +434,7 @@ private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpen
                 .testTag("key-prompt"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Mascot(modifier = Modifier.size(24.dp), color = c.ink, eyeColor = c.bg)
+            ai.freein.app.ui.shell.MascotFace(size = 24.dp)
             Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
                 Text("Add your freein key", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.ink)
                 Text("Open settings to paste it", fontSize = 12.sp, color = c.ink2, modifier = Modifier.padding(top = 3.dp))
