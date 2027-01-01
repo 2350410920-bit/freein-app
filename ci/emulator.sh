@@ -98,21 +98,23 @@ for i in 0 1 2; do
   $A exec-out screencap -p > "shots/61-press-$i.png" || true
 done
 wait $HOLD
-# Releasing the press opens the recent sheet, so these catch its arrival.
-for i in 0 1; do
-  $A exec-out screencap -p > "shots/62-sheet-$i.png" || true
+# Releasing the press opens the recent sheet, so this catches its arrival. The tap and the burst
+# are one adb command on purpose: an exec-out screencap round trip is slower than the 200ms slide
+# and every frame came back after the sheet had already settled. On the device the burst runs at
+# screencap speed, so the early frames are inside the animation.
+$A shell 'input tap 120 243; for i in 1 2 3 4 5 6; do screencap -p /sdcard/sheet$i.png; done' || true
+sleep 2
+$A shell screencap -p /sdcard/sheet-settled.png || true
+# Dismiss the sheet on the scrim, then tap the avatar and catch Settings arriving, same way.
+$A shell 'input tap 540 420' || true
+sleep 2
+$A shell 'input tap 969 243; for i in 1 2 3 4 5 6; do screencap -p /sdcard/settings$i.png; done' || true
+sleep 2
+$A shell screencap -p /sdcard/settings-settled.png || true
+for n in sheet1 sheet2 sheet3 sheet4 sheet5 sheet6 sheet-settled settings1 settings2 settings3 settings4 settings5 settings6 settings-settled; do
+  $A exec-out cat "/sdcard/$n.png" > "shots/62-$n.png" 2>/dev/null || true
+  [ "$(head -c 8 "shots/62-$n.png" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] || rm -f "shots/62-$n.png"
 done
-sleep 2
-$A exec-out screencap -p > shots/62b-sheet-settled.png || true
-# Dismiss the sheet on the scrim, then tap the avatar and catch Settings arriving.
-$A shell input tap 540 420 || true
-sleep 2
-$A shell input tap 969 243 || true
-for i in 0 1; do
-  $A exec-out screencap -p > "shots/63-settings-$i.png" || true
-done
-sleep 2
-$A exec-out screencap -p > shots/63b-settings-settled.png || true
 
 # Can the release build install over the debug build people already have? Same signing
 # key -> yes. A different one -> everyone who installed it must uninstall first.
