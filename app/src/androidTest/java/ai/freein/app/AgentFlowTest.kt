@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -14,7 +16,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
-import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -25,6 +26,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -170,10 +172,17 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
         }
         shot("9-invite-wrong")
-        compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
-        // Same reason as the good code below: the keyboard covers Continue, so the tap would land
-        // on the keyboard and the code would never be sent.
-        compose.onNodeWithTag("invite-code").performImeAction()
+        // A phone set to Thai opens a Thai keyboard for this field. What it produces must not reach
+        // the code: the field takes A-Z and 0-9 only, and upper-cases what it is given.
+        compose.onNodeWithTag("invite-code").performTextInput("\u0e01\u0e02\u0e03")
+        compose.onNodeWithTag("invite-code").assertTextEquals("")
+        compose.onNodeWithTag("invite-code").performTextInput("wrong1")
+        compose.onNodeWithTag("invite-code").assertTextEquals("WRONG1")
+        // With the keyboard open the button has to be on screen and tappable: the field used to grow
+        // past the keyboard and take Continue with it, which is why the old test had to send the code
+        // from the IME action instead of tapping the button.
+        compose.onNodeWithTag("invite-submit").assertIsDisplayed()
+        compose.onNodeWithTag("invite-submit").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
         }
@@ -181,182 +190,15 @@ class AgentFlowTest {
         shot("10-invite-rejected")
 
         compose.onNodeWithTag("invite-code").performTextClearance()
-        compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
-        // The keyboard covers Continue at this height, so a tap lands on the keyboard instead of the
-        // button and the code is never sent. Close the keyboard first.
-        compose.onNodeWithTag("invite-code").performImeAction()
+        compose.onNodeWithTag("invite-code").performTextInput("goodcd")
+        compose.onNodeWithTag("invite-code").assertTextEquals("GOODCD")
+        compose.onNodeWithTag("invite-submit").performClick()
         Thread.sleep(2_500)
         shot("11a-after-good-code")
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
         shot("11-invite-accepted")
-    }
-
-    /**
-     * The console in its shell. The page is the live one, not a mock: the point of this screen is
-     * whether the real page loads inside it, so a stub would prove nothing. Two shots: what the
-     * screen looks like the moment the button is tapped, and what it looks like once the page has
-     * had time to load (or the invite gate, if that is what the site shows first).
-     */
-    @Test
-    fun consoleShots() {
-        scenario.close()
-        ApplicationProvider.getApplicationContext<Context>()
-            .getSharedPreferences("freein", Context.MODE_PRIVATE)
-            .edit().clear()
-            .putString("baseUrl", server.url("/v1").toString())
-            .putString("invite", "TEST-INVITE")
-            .commit()
-
-        val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-            .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
-            .putExtra(MainActivity.EXTRA_BOT_URL, "https://freein-ai.pages.dev/bot")
-        scenario = ActivityScenario.launch(intent)
-
-        // The console button sits in the Home menu now, and the menu is only in the tree while it is
-        // open, so every tap has to open the menu first.
-        fun openMenu() {
-            if (compose.onAllNodesWithTag("openBot").fetchSemanticsNodes().isEmpty()) {
-                compose.onNodeWithTag("home-menu").performClick()
-            }
-            compose.waitUntil(20_000) {
-                compose.onAllNodesWithTag("openBot").fetchSemanticsNodes().isNotEmpty()
-            }
-        }
-        openMenu()
-        // Three taps, because one success after one miss is not proof of a button. Each one is
-        // logged as CONSOLE-TAP-n so a miss is a line in the log, not a guess.
-        var anyOpened = false
-        repeat(3) { i ->
-            openMenu()
-            compose.onNodeWithTag("openBot").performClick()
-            if (i == 0) {
-                Thread.sleep(800)
-                shot("12-bot-tap")
-            }
-            // Either console counts as opened: the native one is the default now and the page is
-            // the fallback, and this test is about whether the button works at all.
-            val opened = runCatching {
-                compose.waitUntil(10_000) {
-                    compose.onAllNodesWithTag("consoleList").fetchSemanticsNodes().isNotEmpty() ||
-                        compose.onAllNodesWithTag("botWeb").fetchSemanticsNodes().isNotEmpty()
-                }
-            }.isSuccess
-            println("CONSOLE-TAP-${i + 1}=$opened")
-            if (!opened) return@repeat
-            anyOpened = true
-            Thread.sleep(9_000)
-            if (i == 0) shot("13-bot-loaded")
-            if (compose.onAllNodesWithTag("closeConsole").fetchSemanticsNodes().isNotEmpty()) {
-                compose.onNodeWithTag("closeConsole").performClick()
-            } else {
-                compose.onNodeWithTag("closeBot").performClick()
-            }
-            Thread.sleep(1_500)
-        }
-        if (!anyOpened) {
-            // Not one of the three taps opened it, so open it directly: the screen still has to be
-            // looked at, and the three lines above are the evidence that the button is the problem.
-            scenario.close()
-            val direct = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
-                .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-                .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
-                .putExtra(MainActivity.EXTRA_BOT_URL, "https://freein-ai.pages.dev/bot")
-                .putExtra(MainActivity.EXTRA_OPEN_WEB, true)
-            scenario = ActivityScenario.launch(direct)
-            compose.waitUntil(20_000) {
-                compose.onAllNodesWithTag("botWeb").fetchSemanticsNodes().isNotEmpty()
-            }
-            shot("14-bot-direct")
-            Thread.sleep(10_000)
-            shot("15-bot-direct-loaded")
-        }
-    }
-
-    /**
-     * The native console with a run in it. The worker's own endpoints are mocked here so a run can
-     * be started and watched without a code or a runner: what this proves is the screen, not the
-     * service. Two shots, one while the card is moving and one after the turn says it is done.
-     */
-    @Test
-    fun consoleRunShots() {
-        scenario.close()
-        var livePolls = 0
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(req: RecordedRequest): MockResponse {
-                val path = req.path ?: ""
-                return when {
-                    path.startsWith("/api/codes/enter") -> MockResponse().setResponseCode(200)
-                        .addHeader("set-cookie", "bcode=TEST.SIG; Path=/")
-                        .setBody("""{"ok":true}""")
-                    path.startsWith("/api/state") -> MockResponse().setBody(STATE_JSON)
-                    path.startsWith("/api/say") -> MockResponse().setBody("""{"ok":true,"live":"lv-test"}""")
-                    path.startsWith("/api/app/live") -> {
-                        livePolls++
-                        val done = livePolls >= 8
-                        val since = req.requestUrl?.queryParameter("since")?.toIntOrNull() ?: 0
-                        MockResponse().setBody(liveEvents(done, since))
-                    }
-                    else -> MockResponse().setResponseCode(404).setBody("{}")
-                }
-            }
-        }
-        ApplicationProvider.getApplicationContext<Context>()
-            .getSharedPreferences("freein", Context.MODE_PRIVATE)
-            .edit().clear()
-            .putString("baseUrl", server.url("/v1").toString())
-            .putString("invite", "TEST-INVITE")
-            .commit()
-
-        val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-            .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
-            .putExtra(MainActivity.EXTRA_OPEN_BOT, true)
-        println("TEST-CONSOLE-BASEURL=" + server.url("/v1"))
-        scenario = ActivityScenario.launch(intent)
-
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("consoleList").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("consoleComposer").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag("consoleComposer").performTextInput("uname -s in one short line")
-        compose.onNodeWithTag("consoleSend").performClick()
-
-        // Capture whatever the screen does, on a clock, before asserting anything: a red run that
-        // still leaves three pictures is worth more than a timeout with none.
-        Thread.sleep(1_500)
-        shot("16-console-running")
-        Thread.sleep(4_500)
-        shot("16b-console-mid")
-
-        val sawAnswer = runCatching {
-            compose.waitUntil(30_000) {
-                compose.onAllNodesWithText("bread added", substring = true).fetchSemanticsNodes().isNotEmpty()
-            }
-        }.isSuccess
-        Thread.sleep(800)
-        shot("17-console-done")
-        println("CONSOLE-RUN-SHOWN=$sawAnswer")
-        if (!sawAnswer) throw AssertionError("the live card never showed the turn's answer; see 16, 16b and 17")
-    }
-
-    private fun liveEvents(done: Boolean, since: Int): String {
-        // Only what the caller has not seen: the app sends the cursor it has reached, and a mock
-        // that re-sends the whole turn makes the card repeat itself.
-        val events = mutableListOf(
-            1 to """{"seq":1,"k":"status","s":"running"}""",
-            2 to """{"seq":2,"k":"text","id":"p1","d":"reading notes.txt","r":"assistant"}""",
-            3 to """{"seq":3,"k":"tool","id":"c1","name":"bash","s":"running","arg":"cat notes.txt"}""",
-            4 to """{"seq":4,"k":"tool","id":"c1","name":"bash","s":"completed","arg":"cat notes.txt","out":"coffee"}""",
-            5 to """{"seq":5,"k":"text","id":"p2","d":"done: bread added to the list","r":"assistant"}"""
-        )
-        if (done) events.add(6 to """{"seq":6,"k":"done","status":"ok"}""")
-        val fresh = events.filter { it.first > since }.map { it.second }
-        return """{"ok":true,"found":true,"seq":${if (done) 6 else 5},"events":[${fresh.joinToString(",")}]}"""
     }
 
     @After
@@ -427,6 +269,41 @@ class AgentFlowTest {
     }
 
     /** Lazy lists only compose what is on screen, so scroll to the node before looking for it. */
+    /**
+     * Home with the keyboard open, and again with it closed. The page has to give the keyboard its
+     * room: the chips step aside, the mascot shrinks, and the composer keeps its full height just
+     * above the keys. Both states are shot, because the bug was only visible in one of them.
+     * This needs a soft keyboard on the device; with nothing but a hardware keyboard the IME never
+     * opens and the open half of this test has nothing to check.
+     */
+    @Test
+    fun homeWithKeyboard() {
+        val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+            .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
+        scenario = ActivityScenario.launch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        }
+        // Closed: the starters are part of an empty Home.
+        assertTrue(compose.onAllNodesWithText("Fix an error").fetchSemanticsNodes().isNotEmpty())
+        shot("21-home-keyboard-closed")
+
+        compose.onNodeWithTag("input").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("Fix an error").fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithTag("send").assertIsDisplayed()
+        compose.onNodeWithTag("input").assertIsDisplayed()
+        shot("21-home-keyboard-open")
+
+        compose.hideKeyboard()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("Fix an error").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("send").assertIsDisplayed()
+    }
+
     private fun scrollToText(text: String): Boolean = runCatching {
         compose.onNodeWithTag("chat").performScrollToNode(hasText(text, substring = true))
         compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -439,30 +316,35 @@ class AgentFlowTest {
      */
     @Test
     fun shellScreens() {
-        compose.onNodeWithTag("home-avatar").performClick()
+        // The menu button opens the recent chats sheet directly, and nothing under it moves: the
+        // button's bounds are the same before and after, which is the check that the page did not
+        // shift down the way the old drop-down panel pushed it.
+        val menuBefore = compose.onNodeWithTag("home-menu").getBoundsInRoot()
+        compose.onNodeWithTag("home-menu").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
         Thread.sleep(800)
         shot("18-recent")
+        assertEquals(menuBefore, compose.onNodeWithTag("home-menu").getBoundsInRoot())
         compose.onNodeWithTag("recent-scrim").performClick()
         compose.waitForIdle()
 
-        compose.onNodeWithTag("home-menu").performClick()
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("menu-settings").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.waitForIdle()
-        Thread.sleep(800)
-        shot("19-menu")
-        compose.onNodeWithTag("menu-settings").performClick()
+        // One tap from the avatar to Settings.
+        compose.onNodeWithTag("home-avatar").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
         Thread.sleep(1_200)
-        shot("20-settings")
+        shot("19-settings")
+        // The line under the name has to say how this account actually got in. The flow test enters
+        // with an invite code, so it is the code - not Google, which the app has no client for.
+        assertTrue(compose.onAllNodesWithText("Signed in with Google").fetchSemanticsNodes().isEmpty())
+        assertTrue(
+            compose.onAllNodesWithText("Signed in with an invite code").fetchSemanticsNodes().isNotEmpty()
+        )
         compose.onNodeWithTag("settings-back").performClick()
         compose.waitForIdle()
 

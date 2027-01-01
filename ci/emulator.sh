@@ -23,10 +23,43 @@ $A shell am instrument -w -e class ai.freein.app.AgentFlowTest ai.freein.app.tes
 grep -q 'OK (' instrumentation.txt || R=1
 
 mkdir -p shots
-for f in 0-home 1-streaming 2-approval 3-done 4-failure 4a-no-stream 5-empty-portrait 6-empty-landscape 7-empty-keyboard 8-bot-message 9-invite-wrong 10-invite-rejected 11a-after-good-code 11-invite-accepted 12-bot-tap 13-bot-loaded 14-bot-direct 15-bot-direct-loaded 16-console-running 16b-console-mid 17-console-done 18-recent 19-menu 20-settings 21-chat 25-waiting 26-stopped; do
+for f in 0-home 1-streaming 2-approval 3-done 4-failure 4a-no-stream 5-empty-portrait 6-empty-landscape 7-empty-keyboard 8-bot-message 9-invite-wrong 10-invite-rejected 11a-after-good-code 11-invite-accepted 18-recent 19-menu 20-settings 21-chat 25-waiting 26-stopped; do
   $A exec-out run-as ai.freein.app cat "files/shots/$f.png" > "shots/$f.png" 2>/dev/null
   [ "$(head -c 8 "shots/$f.png" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] || rm -f "shots/$f.png"
 done
+
+# P0 acceptance: the operator console is gone from the end-user app. The invite gate is
+# passed by now (the test above accepted a code), so this is the shell a real person sees.
+echo "=== P0 acceptance: no operator console in the end-user app"
+$A shell am force-stop ai.freein.app
+$A shell am start -n ai.freein.app/.MainActivity >/dev/null || R=1
+sleep 4
+$A exec-out screencap -p > shots/p0-home.png
+SURFACES=$($A shell dumpsys activity activities | grep -oE 'ai\.freein\.app/[A-Za-z0-9_.]+' | sort -u | tr '\n' ' ')
+echo "surfaces: ${SURFACES}"
+if [ "${SURFACES}" = "ai.freein.app/.MainActivity " ]; then
+  echo "P0-OK one surface only, no second activity and no web shell"
+else
+  echo "P0-FAIL the app put up more than MainActivity: ${SURFACES}"; R=1
+fi
+# The old test-only extra used to open the console. It must now do nothing at all.
+$A shell am force-stop ai.freein.app
+$A shell am start -n ai.freein.app/.MainActivity --es freein.openBot x >/dev/null || true
+sleep 4
+$A exec-out screencap -p > shots/p0-old-extra.png
+AFTER=$($A shell dumpsys activity activities | grep -oE 'ai\.freein\.app/[A-Za-z0-9_.]+' | sort -u | tr '\n' ' ')
+echo "surfaces after the old openBot extra: ${AFTER}"
+if [ "${AFTER}" = "ai.freein.app/.MainActivity " ]; then
+  echo "P0-OK the old openBot extra opens nothing else"
+else
+  echo "P0-FAIL the old openBot extra still reaches: ${AFTER}"; R=1
+fi
+# No web engine left in the app at all: the console page was the only thing that used one.
+if grep -rq 'android.webkit\|WebView' app/src/main/java; then
+  echo "P0-FAIL a WebView is still in the app's source"; R=1
+else
+  echo "P0-OK no WebView anywhere in the app's source"
+fi
 
 # Can the release build install over the debug build people already have? Same signing
 # key -> yes. A different one -> everyone who installed it must uninstall first.

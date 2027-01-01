@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -46,6 +47,7 @@ val SHELL_MODELS = listOf("freein-coder", "auto", "unlimited", "deepseek-v4.1-fl
 @Composable
 fun SettingsScreen(
     userName: String,
+    signInMethod: String,
     model: String,
     apiKeySet: Boolean,
     dark: Boolean,
@@ -63,6 +65,7 @@ fun SettingsScreen(
         Modifier
             .fillMaxSize()
             .background(D.bg)
+            .statusBarsPadding()
             .padding(horizontal = D.gutter)
     ) {
         Spacer(Modifier.height(12.dp))
@@ -84,11 +87,20 @@ fun SettingsScreen(
             Box(
                 Modifier.size(86.dp).clip(CircleShape).background(D.surface).border(1.dp, D.border, CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { Text(userName.take(1).uppercase(), color = D.ink, fontSize = 32.sp, fontWeight = FontWeight.Medium) }
-            Spacer(Modifier.height(D.gapS))
-            Text(userName, color = D.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(2.dp))
-            Text("Signed in with Google", color = D.ink3, fontSize = 12.sp)
+            ) {
+                if (userName.isNotBlank()) {
+                    Text(userName.take(1).uppercase(), color = D.ink, fontSize = 32.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            if (userName.isNotBlank()) {
+                Spacer(Modifier.height(D.gapS))
+                Text(userName, color = D.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
+            } else {
+                Spacer(Modifier.height(D.gapS))
+            }
+            // How this account actually got in, from the settings that are saved right now.
+            Text(signInMethod, color = D.ink3, fontSize = 12.sp, modifier = Modifier.testTag("settings-method"))
         }
         Spacer(Modifier.height(D.gapL))
         Column(

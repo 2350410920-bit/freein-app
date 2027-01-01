@@ -43,13 +43,14 @@ import java.util.concurrent.TimeUnit
  * codes and there is no list in the app to fall out of date.
  */
 @Composable
-fun InviteGate(baseUrl: String, onAccepted: (String) -> Unit) {
+fun InviteGate(baseUrl: String, onAccepted: (code: String, name: String) -> Unit) {
     // The design's invite screen; the claim call and its rules are unchanged.
     ai.freein.app.ui.shell.InviteScreen(baseUrl = baseUrl, onAccepted = onAccepted)
 }
 
 sealed interface Claim {
-    data object Ok : Claim
+    /** The code is good. [name] is what the server calls the account, or empty if it did not say. */
+    data class Ok(val name: String = "") : Claim
     data class Rejected(val message: String) : Claim
     data object Unreachable : Claim
 }
@@ -79,7 +80,7 @@ fun claim(baseUrl: String, code: String): Claim {
         client.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
             when {
-                response.isSuccessful -> Claim.Ok
+                response.isSuccessful -> Claim.Ok(nameFrom(text))
                 response.code == 403 || response.code == 400 -> {
                     val message = Regex("\"error\"\\s*:\\s*\"([^\"]*)\"").find(text)?.groupValues?.get(1)
                     Claim.Rejected(if (message.isNullOrBlank()) "That code is not one of ours." else message)
@@ -91,6 +92,10 @@ fun claim(baseUrl: String, code: String): Claim {
         Claim.Unreachable
     }
 }
+
+/** The server may name the account; nothing here depends on it saying so. */
+private fun nameFrom(body: String): String =
+    Regex("\"name\"\\s*:\\s*\"([^\"]*)\"").find(body)?.groupValues?.get(1)?.trim().orEmpty()
 
 private fun quote(s: String): String = buildString {
     append('"')

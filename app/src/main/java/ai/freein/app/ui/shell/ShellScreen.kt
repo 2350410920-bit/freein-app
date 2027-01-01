@@ -12,17 +12,25 @@ import ai.freein.app.ui.ChatScreen
 import ai.freein.app.ui.ChatViewModel
 
 /**
+ * How this account actually got in. The app has two doors - an invite code and an API key - and the
+ * settings page says which one was used instead of claiming a sign-in the app cannot perform.
+ */
+private fun signInMethod(invite: String, apiKey: String): String = when {
+    apiKey.isNotBlank() -> "Signed in with an API key"
+    invite.isNotBlank() -> "Signed in with an invite code"
+    else -> "Not signed in"
+}
+
+/**
  * The app's shell, as drawn in the Figma file. Home, Chat and Settings exist so far; the recent
- * chats sheet and the six-box invite screen follow. The native console is not in the design and is
- * not restyled by it, but it stays reachable from the Home menu so nothing that worked became
- * unreachable.
+ * chats sheet and the six-box invite screen follow.
  */
 @Composable
 fun ShellScreen(
     vm: ChatViewModel,
+    userName: String,
     dark: Boolean,
     onToggleTheme: () -> Unit,
-    onOpenConsole: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     var surface by rememberSaveable { mutableStateOf("home") }
@@ -36,11 +44,11 @@ fun ShellScreen(
                 vm,
                 dark = dark,
                 onToggleTheme = onToggleTheme,
-                onOpenBot = onOpenConsole,
                 onBack = { surface = "home" },
             )
             "settings" -> SettingsScreen(
-                userName = "Ash",
+                userName = userName,
+                signInMethod = signInMethod(state.settings.invite, state.settings.apiKey),
                 model = state.settings.model,
                 apiKeySet = state.settings.apiKey.isNotBlank(),
                 dark = dark,
@@ -51,7 +59,7 @@ fun ShellScreen(
                 onBack = { surface = "home" },
             )
             else -> HomeScreen(
-                userName = "Ash",
+                userName = userName,
                 onSend = { text ->
                     val busy = state.running
                     if (!busy) vm.send(text)
@@ -61,9 +69,7 @@ fun ShellScreen(
                     surface = "chat"
                     !busy
                 },
-                onOpenConsole = onOpenConsole,
                 onOpenSettings = { surface = "settings" },
-                onOpenRecent = { surface = "chat" },
                 recentTitles = emptyList(),
             )
         }

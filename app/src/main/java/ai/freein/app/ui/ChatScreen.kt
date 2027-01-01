@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -85,7 +86,6 @@ fun ChatScreen(
     vm: ChatViewModel,
     dark: Boolean = true,
     onToggleTheme: () -> Unit = {},
-    onOpenBot: () -> Unit = {},
     onBack: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
@@ -138,6 +138,7 @@ fun ChatScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .imePadding()
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
             Row(
