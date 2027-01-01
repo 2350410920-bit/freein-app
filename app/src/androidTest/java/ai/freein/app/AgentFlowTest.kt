@@ -1080,6 +1080,10 @@ class AgentFlowTest {
      */
     private fun relaunch(intent: Intent): ActivityScenario<MainActivity> {
         runCatching { scenario.close() }
+        // Let the old activity finish dying before the new one starts. Without this the Compose rule
+        // can end up holding a dead hierarchy - "No compose hierarchies found in the app" - which is
+        // how aClaimedSessionChats failed on the 0.1.27 run while the app itself was fine.
+        Thread.sleep(400)
         return ActivityScenario.launch(intent)
     }
 
