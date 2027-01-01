@@ -96,6 +96,21 @@ fun ChatScreen(
     var input by rememberSaveable { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    // The message that was at the top of the screen when older messages were asked for. Loading a
+    // page above it must not move the conversation out from under the person reading it, so once
+    // the page is in, the list is put back on that message.
+    var olderAnchor by remember { mutableStateOf<String?>(null) }
+
+    // After an older page lands, put the list back on the message that was at the top. This runs
+    // only when a load was asked for, so ordinary streaming never moves the scroll.
+    LaunchedEffect(state.messages.size, olderAnchor) {
+        val id = olderAnchor ?: return@LaunchedEffect
+        val index = state.messages.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            listState.scrollToItem(index + if (state.olderAvailable) 1 else 0)
+            olderAnchor = null
+        }
+    }
 
     // Keyed on the last message, not on the count: fetching older messages at the top must not
     // throw the person back to the bottom of a conversation they were reading upwards.
@@ -255,7 +270,12 @@ fun ChatScreen(
                     item(key = "older") {
                         Box(
                             Modifier.fillMaxWidth().height(44.dp).testTag("load-older")
-                                .clickable { vm.loadOlder() },
+                                .clickable {
+                                    val offset = if (state.olderAvailable) 1 else 0
+                                    val top = (listState.firstVisibleItemIndex - offset).coerceAtLeast(0)
+                                    olderAnchor = state.messages.getOrNull(top)?.id
+                                    vm.loadOlder()
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text("Earlier messages", color = D.ink3, fontSize = D.tLabel)
