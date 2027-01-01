@@ -156,6 +156,11 @@ class AnswerLookTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("tool-detail", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
+        // The semantics tree changes a frame before the surface does, and a screenshot taken in the
+        // same breath catches the old one: the first attempt at this frame showed the row still
+        // collapsed. Settle, then shoot.
+        compose.waitForIdle()
+        Thread.sleep(600)
         shot("71-tool-expanded")
         compose.onNodeWithTag("activity-read_file").performClick()
 
@@ -211,6 +216,14 @@ class AnswerLookTest {
         compose.onNodeWithTag("chat").performScrollToNode(hasTestTag("code-block"))
         Thread.sleep(400)
         shot("73-answer-code")
+
+        // His message and the answer in one frame: the two boxes side by side is the thing being
+        // checked, and the answer is long enough that they are never both on screen by accident.
+        runCatching {
+            compose.onNodeWithTag("chat").performScrollToNode(hasText("summarise notes.txt", substring = true))
+            Thread.sleep(400)
+        }
+        shot("75-thread")
     }
 
     private val ANSWER = """
