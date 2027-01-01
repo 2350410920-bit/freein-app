@@ -49,6 +49,14 @@ android {
     kotlinOptions { jvmTarget = "17" }
     // BuildConfig carries the app version, which the web shell reports in its user agent.
     buildFeatures { compose = true; buildConfig = true }
+    // The OAuth client's audience, from the endpoint lane's Google console setup. Empty in a build
+    // that has not been given one, and the app then says Google sign-in is not configured here
+    // rather than opening a picker whose token nothing would accept.
+    buildConfigField(
+        "String",
+        "GOOGLE_SERVER_CLIENT_ID",
+        "\"" + ((project.findProperty("freein.googleServerClientId") as String?) ?: "") + "\"",
+    )
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
@@ -67,6 +75,13 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material:material-icons-extended")
+
+    // Google sign-in: Credential Manager is the platform's own picker, and the googleid artifact
+    // is the only supported way to get an ID token out of it. Neither one admits anyone - the
+    // invite code still does that - this is how the account behind a session is identified.
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
