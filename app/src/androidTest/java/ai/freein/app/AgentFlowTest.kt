@@ -74,6 +74,8 @@ class AgentFlowTest {
     // The bodies the app posted to /api/app/claim, for the same reason: the wire shape, not the
     // Kotlin objects that produced it.
     private val claimBodies = java.util.Collections.synchronizedList(mutableListOf<String>())
+    // Every write the app sent to the server's memory, so a test can read back what went up.
+    private val appendBodies = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     @Before
     fun setUp() {
@@ -122,6 +124,30 @@ class AgentFlowTest {
                                 .setBody("""{"ok":false,"error":"there is nothing signed in here to delete"}""")
                         }
                     }
+
+                    // The server's memory: the write, the list for Recent, and one thread.
+                    // The thread here is one this phone has never had, which is the case the
+                    // second restart test is about.
+                    path.endsWith("/memory/append") -> {
+                        appendBodies.add(request.body.readUtf8())
+                        MockResponse().setResponseCode(200)
+                            .setHeader("Content-Type", "application/json")
+                            .setBody("""{"created":true,"duplicate":false}""")
+                    }
+
+                    path.contains("/memory/threads") -> MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(
+                            """{"object":"list","data":[{"id":"srv-1","messages":2,"started_at":1767280000,"updated_at":1767280100,"title":"what did I put on the shopping list","last_role":"assistant"}]}""",
+                        )
+
+                    path.contains("/memory/thread?") -> MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(
+                            """{"object":"list","data":[{"id":"srv-1-b","role":"user","text":"what did I put on the shopping list","ts":1767280000},{"id":"srv-1-a","role":"assistant","text":"Bread, coffee and oat milk.","ts":1767280100}],"next_before":null}""",
+                        )
 
                     path.endsWith("/models") -> MockResponse()
                         .setResponseCode(200)
@@ -1311,6 +1337,45 @@ class AgentFlowTest {
      * once timed out on a door that was working, and how the frame it shot showed a screen the
      * assertions were not talking to.
      */
+/**
+     * The other half of the promise: a phone with nothing on it gets the conversation back from
+     * the server. This is the case after a reinstall, on a new phone, or after the store was lost,
+     * and the person must not be left looking at an empty app. Nothing is on the phone here - the
+     * store is cleared before every test - so the only place this thread can come from is the
+     * server.
+     */
+    @Test
+    fun theConversationComesBackFromTheServerWhenThePhoneHasNothing() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", name = "", sessionToken = "fi_s_testtoken") }
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = relaunch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("home-avatar").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("home-avatar").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("settings-back").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("home-menu").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("home-menu").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("what did I put on the shopping list", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("87-recent-from-server")
+        compose.onAllNodesWithText("what did I put on the shopping list", substring = true).onFirst().performClick()
+        compose.waitUntil(20_000) { scrollToText("Bread, coffee and oat milk.") }
+        shot("88-thread-from-server")
+    }
+
     private fun relaunch(intent: Intent): ActivityScenario<MainActivity> {
         runCatching { scenario.close() }
         // Let the old activity finish dying before the new one starts. Without this the Compose rule

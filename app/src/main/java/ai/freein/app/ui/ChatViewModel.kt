@@ -67,7 +67,12 @@ data class ApprovalRequest(
 )
 
 /** A conversation on this phone, as Recent lists it: the id is what opens it, the title is what it says. */
-data class RecentThread(val id: String, val title: String)
+data class RecentThread(
+    val id: String,
+    val title: String,
+    /** On the server but not yet on this phone: opening it fetches it. */
+    val remote: Boolean = false,
+)
 
 data class ChatUiState(
     val messages: List<UiMessage> = emptyList(),
@@ -84,6 +89,8 @@ data class ChatUiState(
     val workspacePath: String = "",
     /** The conversations on this phone, newest first, for the Recent sheet. */
     val recent: List<RecentThread> = emptyList(),
+    /** There is more of this conversation on the server than has been fetched yet. */
+    val olderAvailable: Boolean = false,
 )
 
 class ChatViewModel(
@@ -114,6 +121,9 @@ class ChatViewModel(
     // rather than inside them so the stored shape stays what it is.
     private val sentAt = mutableMapOf<String, Long>()
     private var syncJob: Job? = null
+    // Where the next older page of the open conversation starts, when it came from the server.
+    private var olderCursor: Long? = null
+    private var loadingOlder = false
 
     private var approvalDeferred: CompletableDeferred<Boolean>? = null
     private var runJob: Job? = null
@@ -185,6 +195,7 @@ class ChatViewModel(
         // A conversation written just before the app died is on the phone but may not be on the
         // server. This is the run that closes that gap.
         syncPending()
+        refreshRecentFromServer()
     }
 
     /**
@@ -232,7 +243,11 @@ class ChatViewModel(
     fun openThread(id: String) {
         if (id == threadId) return
         val stored = chats.load()
-        val target = stored.threads.firstOrNull { it.id == id } ?: return
+        val target = stored.threads.firstOrNull { it.id == id }
+        if (target == null) {
+            openThreadFromServer(id)
+            return
+        }
         runJob?.cancel()
         runJob = null
         persist(_state.value)
@@ -242,6 +257,7 @@ class ChatViewModel(
             .filter { it.text.isNotBlank() }
             .forEach { m -> history.add(ChatMessage(role = m.role, content = m.text)) }
         runCatching { chats.save(chats.load().copy(openThreadId = target.id)) }
+        olderCursor = null
         _state.update { s ->
             s.copy(
                 messages = target.messages.map {
@@ -253,7 +269,40 @@ class ChatViewModel(
                 approval = null,
                 running = false,
                 waiting = false,
+                olderAvailable = false,
             )
+        }
+    }
+
+    /**
+     * Opens a conversation that is on the server and not on this phone. That is what a new phone,
+     * or a phone whose store was lost, does: the conversation comes back rather than starting
+     * empty. The fetched messages are marked as already on the server so they are not written back
+     * up, and the newest page is written to the phone so the next launch opens it from disk.
+     */
+    private fun openThreadFromServer(id: String) {
+        val settings = _state.value.settings
+        if (settings.sessionToken.isBlank()) return
+        runJob?.cancel()
+        runJob = null
+        persist(_state.value)
+        threadId = id
+        history.clear()
+        olderCursor = null
+        _state.update {
+            it.copy(messages = emptyList(), activity = emptyList(), approval = null, running = false, waiting = false)
+        }
+        viewModelScope.launch {
+            val page = runCatching { client.memoryThread(settings, id) }.getOrNull() ?: return@launch
+            val messages = page.messages.sortedBy { it.ts }
+                .filter { it.text.isNotBlank() }
+                .map { UiMessage(id = it.id, role = it.role, text = it.text) }
+            messages.forEach { synced.add(it.id) }
+            olderCursor = page.nextBefore
+            messages.filter { it.role == "user" || it.role == "assistant" }
+                .forEach { history.add(ChatMessage(role = it.role, content = it.text)) }
+            _state.update { s -> s.copy(messages = messages, olderAvailable = olderCursor != null) }
+            persist(_state.value)
         }
     }
 
@@ -285,6 +334,63 @@ class ChatViewModel(
                 synced.add(m.id)
             }
             persist(_state.value)
+        }
+    }
+
+/**
+     * The conversations the server holds, merged with the ones on the phone.
+     *
+     * The phone stays the truth for anything it has: a thread written here is drawn from its own
+     * copy, and the server only fills in conversations this phone never wrote - or has since lost,
+     * which is the case that matters. A server thread that is not on the phone is marked remote so
+     * opening it fetches instead of finding nothing.
+     */
+    fun refreshRecentFromServer() {
+        val settings = _state.value.settings
+        if (settings.sessionToken.isBlank()) return
+        viewModelScope.launch {
+            val server = runCatching { client.memoryThreads(settings) }.getOrNull() ?: return@launch
+            val local = chats.load().threads
+            val byId = LinkedHashMap<String, RecentThread>()
+            local.sortedByDescending { it.updatedAt }.forEach { byId[it.id] = RecentThread(it.id, it.title) }
+            server.forEach { s ->
+                val existing = byId[s.id]
+                byId[s.id] = RecentThread(
+                    id = s.id,
+                    title = existing?.title?.ifBlank { s.title } ?: s.title,
+                    remote = existing == null,
+                )
+            }
+            _state.update { it.copy(recent = byId.values.toList()) }
+        }
+    }
+
+    /**
+     * The next older page of the open conversation. The cursor is the server's, a timestamp rather
+     * than an offset, so a message arriving while the person reads cannot shift the page.
+     */
+    fun loadOlder() {
+        val settings = _state.value.settings
+        val cursor = olderCursor ?: return
+        if (loadingOlder || settings.sessionToken.isBlank()) return
+        loadingOlder = true
+        val thread = threadId
+        viewModelScope.launch {
+            val page = runCatching { client.memoryThread(settings, thread, before = cursor) }.getOrNull()
+            loadingOlder = false
+            if (page == null) return@launch
+            olderCursor = page.nextBefore
+            val older = page.messages.sortedBy { it.ts }
+                .filter { it.text.isNotBlank() }
+                .map { UiMessage(id = it.id, role = it.role, text = it.text) }
+            if (older.isEmpty()) {
+                _state.update { it.copy(olderAvailable = false) }
+                return@launch
+            }
+            older.forEach { synced.add(it.id) }
+            history.addAll(0, older.filter { it.role == "user" || it.role == "assistant" }
+                .map { ChatMessage(role = it.role, content = it.text) })
+            _state.update { s -> s.copy(messages = older + s.messages, olderAvailable = olderCursor != null) }
         }
     }
 

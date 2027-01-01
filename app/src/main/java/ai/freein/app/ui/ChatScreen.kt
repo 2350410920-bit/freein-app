@@ -97,8 +97,10 @@ fun ChatScreen(
     var showSettings by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(state.messages.size, state.activity.size, state.messages.lastOrNull()?.text) {
-        val total = state.messages.size + state.activity.size
+    // Keyed on the last message, not on the count: fetching older messages at the top must not
+    // throw the person back to the bottom of a conversation they were reading upwards.
+    LaunchedEffect(state.messages.lastOrNull()?.id, state.activity.size, state.messages.lastOrNull()?.text) {
+        val total = state.messages.size + state.activity.size + if (state.olderAvailable) 1 else 0
         if (total > 0) listState.animateScrollToItem(total - 1)
     }
 
@@ -246,6 +248,20 @@ fun ChatScreen(
                 // assistant bubble, so a turn that said "let me look" before answering carried two
                 // of them, which reads as more advertising than conversation.
                 val adsAllowed = sponsorLineAllowed(state.messages.count { it.role == "user" })
+                // More of this conversation is on the server than has been fetched. The way to it is
+                // a line at the top rather than loading as you scroll: fetching should be something
+                // the person asks for, not something that happens to them while they read.
+                if (state.olderAvailable) {
+                    item(key = "older") {
+                        Box(
+                            Modifier.fillMaxWidth().height(44.dp).testTag("load-older")
+                                .clickable { vm.loadOlder() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Earlier messages", color = D.ink3, fontSize = D.tLabel)
+                        }
+                    }
+                }
                 itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
                     // Is this the last bubble of its turn? The door hangs there and nowhere else.
                     val isTurnTail = state.messages.drop(index + 1)
