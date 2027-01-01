@@ -169,7 +169,7 @@ fun ShellScreen(
                     !busy
                 },
                 onOpenSettings = { surface = "settings" },
-                recentTitles = emptyList(),
+                recentTitles = state.recentTitles,
             )
         }
     }

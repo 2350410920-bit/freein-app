@@ -79,6 +79,8 @@ data class ChatUiState(
     val settings: AppSettings = AppSettings(),
     val approval: ApprovalRequest? = null,
     val workspacePath: String = "",
+    /** The conversations on this phone, newest first, for the Recent sheet. */
+    val recentTitles: List<String> = emptyList(),
 )
 
 class ChatViewModel(
@@ -88,6 +90,10 @@ class ChatViewModel(
 ) : AndroidViewModel(app) {
 
     private val store = SettingsStore(app)
+    // The transcript, on disk. Before this the conversation lived only in this process, so an
+    // update or a force-stop took it - which is what Ash hit tonight, with an empty Recent to match.
+    private val chats = ChatStore(app)
+    private var threadId: String = UUID.randomUUID().toString()
     private val client = FreeinClient()
     val workspace = Workspace(File(app.filesDir, "workspace"))
 
@@ -107,10 +113,78 @@ class ChatViewModel(
             baseUrl = overrideBaseUrl ?: saved.baseUrl,
             apiKey = overrideApiKey ?: saved.apiKey,
         )
+        // Put back the thread that was open when the app last ran, and the list of the others.
+        val stored = chats.load()
+        val open = stored.openThread(stored)
         _state.update {
-            it.copy(settings = settings, workspacePath = workspace.root.absolutePath)
+            it.copy(
+                settings = settings,
+                workspacePath = workspace.root.absolutePath,
+                messages = open?.messages?.map { m ->
+                    UiMessage(id = m.id, turnId = m.turnId, role = m.role, text = m.text, error = m.error, stopped = m.stopped)
+                }.orEmpty(),
+                activity = open?.activity?.map { a ->
+                    ActivityItem(id = a.id, turnId = a.turnId, tool = a.tool, title = a.title, detail = a.detail, label = a.label, ok = a.ok, pending = a.pending)
+                }.orEmpty(),
+                recentTitles = stored.threads.sortedByDescending { it.updatedAt }.map { it.title },
+            )
+        }
+        if (open != null) {
+            threadId = open.id
+            // The model's own memory of the conversation is rebuilt from what was said, so a
+            // reopened thread continues instead of starting over with the same screen.
+            history.clear()
+            open.messages.filter { it.role == "user" || it.role == "assistant" }
+                .filter { it.text.isNotBlank() }
+                .forEach { m -> history.add(ChatMessage(role = m.role, content = m.text)) }
+        }
+        // Written after a short quiet period rather than on every token: a streaming answer changes
+        // the state dozens of times a second and each write is a whole file.
+        viewModelScope.launch {
+            var lastWrite = 0L
+            state.collect { snapshot ->
+                val now = System.currentTimeMillis()
+                if (now - lastWrite >= 500) {
+                    lastWrite = now
+                    persist(snapshot)
+                }
+            }
         }
         refreshModels()
+    }
+
+    /**
+     * Writes the open thread and the list of the others. The open one is written even when it is
+     * the only one, and the list is capped so a long history cannot grow without bound.
+     */
+    private fun persist(s: ChatUiState) {
+        if (s.messages.isEmpty()) return
+        try {
+            val title = s.messages.firstOrNull { it.role == "user" }
+                ?.text?.lineSequence()?.firstOrNull()?.trim()?.take(80).orEmpty()
+            val thread = StoredThread(
+                id = threadId,
+                title = title,
+                updatedAt = System.currentTimeMillis(),
+                messages = s.messages.map {
+                    StoredMessage(id = it.id, turnId = it.turnId, role = it.role, text = it.text, error = it.error, stopped = it.stopped)
+                },
+                activity = s.activity.map {
+                    StoredActivity(id = it.id, turnId = it.turnId, tool = it.tool, title = it.title, detail = it.detail, label = it.label, ok = it.ok, pending = it.pending)
+                },
+            )
+            val previous = chats.load().threads.filterNot { it.id == threadId }
+            val all = (listOf(thread) + previous).sortedByDescending { it.updatedAt }.take(20)
+            chats.save(StoredChats(openThreadId = threadId, threads = all))
+            val titles = all.map { it.title }
+            // Only when it actually changed: this runs inside a collector of the state it updates,
+            // and an unconditional update here would write forever.
+            if (titles != _state.value.recentTitles) {
+                _state.update { it.copy(recentTitles = titles) }
+            }
+        } catch (e: Exception) {
+            // Losing the transcript is bad; crashing the chat over it is worse.
+        }
     }
 
     /** A new chat: the transcript and the model's memory of it both start empty. Files stay. */
@@ -120,6 +194,10 @@ class ChatViewModel(
         runJob?.cancel()
         runJob = null
         history.clear()
+        // The thread being left is written before the new one starts, so opening a new chat never
+        // loses the old one.
+        persist(_state.value)
+        threadId = UUID.randomUUID().toString()
         _state.update {
             it.copy(messages = emptyList(), activity = emptyList(), approval = null, running = false, waiting = false)
         }
