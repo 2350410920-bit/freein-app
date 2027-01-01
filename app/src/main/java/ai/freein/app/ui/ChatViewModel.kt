@@ -309,8 +309,13 @@ class ChatViewModel(
                 val renewed = withContext(kotlinx.coroutines.Dispatchers.IO) {
                     claim(settings.baseUrl, settings.invite)
                 }
-                if (renewed is Claim.Ok) {
-                    runAgent(settings, retried = true)
+                if (renewed is Claim.Ok && renewed.token.isNotBlank()) {
+                    // The new token is the credential for the retry: keep it, or the next turn is
+                    // refused exactly the way this one was.
+                    val fresh = settings.copy(sessionToken = renewed.token)
+                    store.save(fresh)
+                    _state.update { it.copy(settings = fresh) }
+                    runAgent(fresh, retried = true)
                     return
                 }
             }

@@ -69,7 +69,7 @@ import kotlinx.coroutines.withContext
  * No Google button: there is no client for it yet, and a button that does nothing is worse than none.
  */
 @Composable
-fun InviteScreen(baseUrl: String, onAccepted: (code: String, name: String) -> Unit) {
+fun InviteScreen(baseUrl: String, onAccepted: (code: String, token: String, name: String) -> Unit) {
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -126,7 +126,7 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, name: String) -> Un
             val result = withContext(Dispatchers.IO) { claim(baseUrl, code) }
             busy = false
             when (result) {
-                is Claim.Ok -> onAccepted(code, result.name)
+                is Claim.Ok -> onAccepted(code, result.token, result.name)
                 is Claim.Rejected -> error = result.message
                 is Claim.Unreachable -> error = "Could not reach freein. Check your connection and try again."
             }

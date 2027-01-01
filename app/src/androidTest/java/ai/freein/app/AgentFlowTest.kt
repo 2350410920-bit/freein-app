@@ -74,7 +74,7 @@ class AgentFlowTest {
                         if (body.contains("GOODCD")) {
                             MockResponse().setResponseCode(200)
                                 .setHeader("Content-Type", "application/json")
-                                .setBody("{\"ok\":true}")
+                                .setBody("{\"ok\":true,\"token\":\"fi_s_testtoken\"}")
                         } else {
                             MockResponse().setResponseCode(403)
                                 .setHeader("Content-Type", "application/json")
@@ -86,6 +86,15 @@ class AgentFlowTest {
                         .setResponseCode(200)
                         .setHeader("Content-Type", "application/json")
                         .setBody(MODELS)
+
+                    // The real server refuses a request that presents the code instead of the
+                    // token it minted, with this body. Enforcing it here is what makes the test
+                    // prove the fix rather than the patch reading well.
+                    path.endsWith("/chat/completions") &&
+                        request.getHeader("Authorization") != "Bearer fi_s_testtoken" -> MockResponse()
+                        .setResponseCode(403)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody("{\"ok\":false,\"error\":\"This request had neither a session token nor a key\"}")
 
                     path.endsWith("/chat/completions") && refuseChat.get() -> MockResponse()
                         .setResponseCode(403)
@@ -395,7 +404,7 @@ class AgentFlowTest {
         // answer "API key" instead. The invite is seeded so the door is already open.
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val store = SettingsStore(ctx)
-        store.save(store.load().copy(invite = "GOODCD", apiKey = ""))
+        store.save(store.load().copy(invite = "GOODCD", apiKey = "", sessionToken = "fi_s_testtoken"))
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = ActivityScenario.launch(intent)
@@ -573,7 +582,7 @@ class AgentFlowTest {
         refuseChat.set(true)
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val store = SettingsStore(ctx)
-        store.save(store.load().copy(invite = "GOODCD", apiKey = "", name = ""))
+        store.save(store.load().copy(invite = "GOODCD", apiKey = "", name = "", sessionToken = "fi_s_testtoken"))
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = ActivityScenario.launch(intent)
@@ -599,6 +608,52 @@ class AgentFlowTest {
                 .fetchSemanticsNodes().isNotEmpty()
         )
         refuseChat.set(false)
+    }
+
+    /**
+     * The one that matters: a claim, then a chat turn that the server actually accepts. The mock
+     * refuses any request that presents the invite code instead of the token the claim minted, with
+     * the same body the real endpoint sent Ash, so this fails if the app ever goes back to sending
+     * the code.
+     */
+    @Test
+    fun aClaimedSessionChats() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        SettingsStore(ctx).save(SettingsStore(ctx).load().copy(invite = "", apiKey = "", name = "", sessionToken = ""))
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = ActivityScenario.launch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
+        compose.onNodeWithTag("invite-code").performImeAction()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        }
+        // The claim minted a token and the app kept it.
+        val stored = SettingsStore(ctx).load()
+        assertTrue("the claim's token was not stored", stored.sessionToken == "fi_s_testtoken")
+        compose.onNodeWithTag("input").performTextInput("say hello")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(25_000) {
+            compose.onAllNodesWithText("Reading the workspace", substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithText("hello", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("31-claimed-chat")
+        // And the request that produced that answer carried the token, not the code.
+        var sawChat = false
+        var auth: String? = null
+        repeat(40) {
+            val r = server.takeRequest(1, java.util.concurrent.TimeUnit.MILLISECONDS) ?: return@repeat
+            if (r.path.orEmpty().endsWith("/chat/completions")) {
+                sawChat = true
+                auth = r.getHeader("Authorization")
+            }
+        }
+        assertTrue("no chat request was recorded", sawChat)
+        assertTrue("the chat sent '${auth}' instead of the minted token", auth == "Bearer fi_s_testtoken")
     }
 
     private fun shot(name: String) {

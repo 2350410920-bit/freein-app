@@ -63,8 +63,8 @@ class MainActivity : ComponentActivity() {
                         // server has accepted one.
                         InviteGate(
                             baseUrl = settings.baseUrl,
-                            onAccepted = { code, name ->
-                                val next = settings.copy(invite = code, name = name)
+                            onAccepted = { code, token, name ->
+                                val next = settings.copy(invite = code, sessionToken = token, name = name)
                                 store.save(next)
                                 settings = next
                             },
@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
                             dark = dark,
                             onToggleTheme = { dark = !dark },
                             onSignOut = {
-                                val next = settings.copy(invite = "", apiKey = "", name = "")
+                                val next = settings.copy(invite = "", apiKey = "", name = "", sessionToken = "")
                                 store.save(next)
                                 settings = next
                             },

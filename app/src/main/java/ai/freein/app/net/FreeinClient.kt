@@ -105,7 +105,7 @@ class FreeinClient {
     suspend fun listModels(settings: AppSettings): List<ModelInfo> = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(endpoint(settings.baseUrl, "models"))
-            .header("Authorization", "Bearer ${Session.credential(settings.apiKey, settings.invite)}")
+            .header("Authorization", "Bearer ${Session.credential(settings.apiKey, settings.sessionToken)}")
             .get()
             .build()
         client.newCall(request).execute().use { response ->
@@ -136,7 +136,7 @@ class FreeinClient {
 
         val request = Request.Builder()
             .url(endpoint(settings.baseUrl, "chat/completions"))
-            .header("Authorization", "Bearer ${Session.credential(settings.apiKey, settings.invite)}")
+            .header("Authorization", "Bearer ${Session.credential(settings.apiKey, settings.sessionToken)}")
             .header("Accept", "text/event-stream")
             .post(payload.toRequestBody("application/json".toMediaType()))
             .build()
