@@ -252,7 +252,7 @@ class AgentFlowTest {
         saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", name = "", sessionToken = "fi_s_testtoken") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
@@ -297,7 +297,7 @@ class AgentFlowTest {
         val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
             .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
 
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
@@ -420,7 +420,7 @@ class AgentFlowTest {
         val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
             .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
@@ -487,7 +487,7 @@ class AgentFlowTest {
             .commit()
         val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
@@ -533,7 +533,7 @@ class AgentFlowTest {
         saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", sessionToken = "fi_s_testtoken") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("home-menu").fetchSemanticsNodes().isNotEmpty()
         }
@@ -681,7 +681,7 @@ class AgentFlowTest {
         saveSettings(ctx) { copy(invite = "", apiKey = "", name = "") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
         }
@@ -719,7 +719,7 @@ class AgentFlowTest {
         saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
         }
@@ -753,7 +753,7 @@ class AgentFlowTest {
         saveSettings(ctx) { copy(invite = "GOODCD", apiKey = "", name = "", sessionToken = "fi_s_testtoken") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
@@ -803,7 +803,7 @@ class AgentFlowTest {
         saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = ActivityScenario.launch(intent)
+        scenario = relaunch(intent)
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
         }
@@ -895,6 +895,17 @@ class AgentFlowTest {
      * The agent's scratch file, back to its starting contents. Two tests now approve a write to it,
      * so whichever runs second would otherwise see an empty diff and read as a broken approval.
      */
+    /**
+     * A test that wants its own launch closes the one setUp made first. Two MainActivity instances
+     * in one process leaves the Compose rule able to look at the dead one, which is how a claim test
+     * once timed out on a door that was working, and how the frame it shot showed a screen the
+     * assertions were not talking to.
+     */
+    private fun relaunch(intent: Intent): ActivityScenario<MainActivity> {
+        runCatching { scenario.close() }
+        return ActivityScenario.launch(intent)
+    }
+
     private fun seedNotes() {
         val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "workspace")
         dir.mkdirs()
