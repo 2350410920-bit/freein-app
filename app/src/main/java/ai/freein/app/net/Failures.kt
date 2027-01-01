@@ -25,6 +25,25 @@ object Failures {
     /** The connection was made and then went quiet for too long. */
     const val TIMEOUT = "No answer from freein yet."
 
+    /**
+     * An HTTP refusal in one sentence, with the next thing to do. A JSON body never reaches the
+     * screen: the endpoint's own "error" field is used only when it reads as a sentence, and the
+     * status decides the advice.
+     */
+    fun refusal(code: Int, body: String, invite: String): String {
+        val said = Regex("\"error\"\\s*:\\s*\"([^\"]*)\"").find(body)?.groupValues?.get(1)?.trim().orEmpty()
+        return when {
+            code == 401 || code == 403 -> when {
+                invite.isNotBlank() -> "freein did not accept the invite code this time. Open Settings and enter it again."
+                else -> "freein refused this request. Check the key in Settings."
+            }
+            code == 429 -> "freein is taking too many requests from this phone. Try again in a minute."
+            code in 500..599 -> "freein had a problem on its side, so nothing was sent. Try again."
+            said.isNotBlank() && !said.startsWith("{") -> said
+            else -> "freein refused this request (HTTP $code). Try again."
+        }
+    }
+
     fun describe(e: Throwable): String = when (e) {
         is UnknownHostException -> OFFLINE
         is ConnectException -> OFFLINE

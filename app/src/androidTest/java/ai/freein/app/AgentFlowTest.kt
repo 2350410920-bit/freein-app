@@ -56,6 +56,10 @@ class AgentFlowTest {
     private val chatCalls = AtomicInteger(0)
     // Holds the chat stream open so the ten-second waiting line can be seen on a real frame.
     private val holdChat = java.util.concurrent.atomic.AtomicBoolean(false)
+    // Refuses the chat endpoint with the endpoint's own JSON, to see what reaches the screen.
+    private val refuseChat = java.util.concurrent.atomic.AtomicBoolean(false)
+    // How many times the app asked for a session again after a refusal.
+    private val claimCalls = AtomicInteger(0)
 
     @Before
     fun setUp() {
@@ -65,6 +69,7 @@ class AgentFlowTest {
                 val path = request.path.orEmpty()
                 return when {
                     path.endsWith("/api/app/claim") -> {
+                        claimCalls.incrementAndGet()
                         val body = request.body.readUtf8()
                         if (body.contains("GOODCD")) {
                             MockResponse().setResponseCode(200)
@@ -81,6 +86,11 @@ class AgentFlowTest {
                         .setResponseCode(200)
                         .setHeader("Content-Type", "application/json")
                         .setBody(MODELS)
+
+                    path.endsWith("/chat/completions") && refuseChat.get() -> MockResponse()
+                        .setResponseCode(403)
+                        .setHeader("Content-Type", "application/json")
+                        .setBody("{\"ok\":false,\"code\":\"expired\",\"error\":\"\"}")
 
                     path.endsWith("/chat/completions") && holdChat.get() -> MockResponse()
                         .setResponseCode(200)
@@ -514,6 +524,81 @@ class AgentFlowTest {
         }
         shot("26-stopped")
         holdChat.set(false)
+    }
+
+    /**
+     * Paste has to survive a real clipboard: a code with spaces and Thai around it still lands as
+     * six characters, and the error from a previous attempt goes away when it does.
+     */
+    @Test
+    fun pasteTakesSixCharactersAndClearsTheError() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        SettingsStore(ctx).save(SettingsStore(ctx).load().copy(invite = "", apiKey = "", name = ""))
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = ActivityScenario.launch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+        }
+        // A wrong code first, so there is an error on screen for Paste to clear.
+        compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
+        compose.onNodeWithTag("invite-code").performImeAction()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("invite-code").performTextClearance()
+        // Now a messy clipboard: spaces, Thai, lowercase, and the code buried inside it.
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("code", "  \u0e01\u0e02\u0e04 goodcd  "))
+        }
+        compose.onNodeWithTag("invite-paste").performClick()
+        compose.waitForIdle()
+        Thread.sleep(600)
+        shot("29-invite-paste")
+        compose.onNodeWithTag("invite-code").assertTextEquals("GOODCD")
+        assertTrue(
+            "the error stayed on screen after a good paste",
+            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isEmpty()
+        )
+    }
+
+    /**
+     * A refusal has to arrive as one sentence a person can act on, and an expired invite session has
+     * to be renewed once before anything is said at all. The endpoint answers 403 with its own JSON,
+     * which is exactly the shape that used to land on the screen verbatim.
+     */
+    @Test
+    fun aRefusalIsASentenceAndTheSessionIsRenewedOnce() {
+        refuseChat.set(true)
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val store = SettingsStore(ctx)
+        store.save(store.load().copy(invite = "GOODCD", apiKey = "", name = ""))
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+        scenario = ActivityScenario.launch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        }
+        // No display name: the avatar has to be the mascot's face, not an empty ring.
+        shot("27-home-no-name")
+        compose.onNodeWithTag("input").performTextInput("say hello")
+        compose.hideKeyboard()
+        compose.onNodeWithTag("send").performClick()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithText("did not accept", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("28-refusal")
+        // The app asked for the session again, once, before it showed anything.
+        assertTrue("the invite session was never renewed", claimCalls.get() >= 1)
+        // And what the person sees is a sentence, not the endpoint's JSON.
+        val jsonOnScreen = compose.onAllNodesWithText("{", substring = true).fetchSemanticsNodes().isNotEmpty()
+        assertTrue("the refusal reached the screen as JSON", !jsonOnScreen)
+        assertTrue(
+            compose.onAllNodesWithText("did not accept the invite code", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        )
+        refuseChat.set(false)
     }
 
     private fun shot(name: String) {

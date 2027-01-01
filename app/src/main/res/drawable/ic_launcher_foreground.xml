@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mascot as the icon: the white disc with its two eyes, drawn in the 144-unit geometry the
+     app uses, scaled to the adaptive icon's safe zone (the middle 72 of 108). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="144"
+    android:viewportHeight="144">
+    <path
+        android:fillColor="#F5F5F2"
+        android:pathData="M72,72m-50,0a50,50 0,1 1,100 0a50,50 0,1 1,-100 0" />
+    <path
+        android:fillColor="#0B0B0B"
+        android:pathData="M44.6,47.9h14.6a7.3,7.3 0,0 1,7.3 7.3v9.2a7.3,7.3 0,0 1,-7.3 7.3h-14.6a7.3,7.3 0,0 1,-7.3 -7.3v-9.2a7.3,7.3 0,0 1,7.3 -7.3z" />
+    <path
+        android:fillColor="#0B0B0B"
+        android:pathData="M84.8,47.9h14.6a7.3,7.3 0,0 1,7.3 7.3v9.2a7.3,7.3 0,0 1,-7.3 7.3h-14.6a7.3,7.3 0,0 1,-7.3 -7.3v-9.2a7.3,7.3 0,0 1,7.3 -7.3z" />
+</vector>

@@ -21,6 +21,13 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+/**
+ * An HTTP refusal, kept as its parts rather than folded into a string: the screen needs the status
+ * to decide whether this is worth one retry (an expired invite session) and the body only to read
+ * the endpoint's own sentence out of it.
+ */
+class HttpRefusal(val code: Int, val body: String) : IOException("HTTP $code")
+
 @Serializable
 data class FunctionCall(val name: String, val arguments: String = "{}")
 
@@ -103,7 +110,7 @@ class FreeinClient {
             .build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IOException("models: HTTP ${response.code} ${body.take(300)}")
+            if (!response.isSuccessful) throw HttpRefusal(response.code, body)
             json.decodeFromString(ModelList.serializer(), body).data
         }
     }
@@ -138,7 +145,7 @@ class FreeinClient {
         if (!response.isSuccessful) {
             val body = response.body?.string().orEmpty()
             response.close()
-            throw IOException("chat: HTTP ${response.code} ${body.take(500)}")
+            throw HttpRefusal(response.code, body)
         }
 
         val calls = LinkedHashMap<Int, MutableCall>()

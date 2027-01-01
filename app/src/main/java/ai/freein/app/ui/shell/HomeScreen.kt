@@ -147,9 +147,12 @@ fun HomeScreen(
                     .clickable { onOpenSettings() },
                 contentAlignment = Alignment.Center,
             ) {
-                // The initial is the account's, not a decoration: with no name from the server the
-                // circle stays empty rather than showing a letter nobody signed in with.
-                if (userName.isNotBlank()) {
+                // The initial is the account's, not a decoration. With no name the circle shows the
+                // mascot's face instead of an empty ring: a stroked circle with nothing in it reads
+                // as a control that failed to load.
+                if (userName.isBlank()) {
+                    MascotFace(size = 20.dp, mood = Mood.Idle)
+                } else {
                     Text(
                         userName.take(1).uppercase(),
                         color = D.ink,

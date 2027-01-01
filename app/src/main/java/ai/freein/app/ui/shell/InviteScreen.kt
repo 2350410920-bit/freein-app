@@ -83,6 +83,7 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, name: String) -> Un
     // six, they look around while the code is being checked, and a rejected code shakes the boxes
     // and startles it.
     val haptics = LocalHapticFeedback.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     LaunchedEffect(code.length) {
         if (code.length == 6) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
@@ -204,6 +205,29 @@ fun InviteScreen(baseUrl: String, onAccepted: (code: String, name: String) -> Un
                     keyboardActions = KeyboardActions(onDone = { if (code.length == 6 && !busy) submit() }),
                     modifier = Modifier.fillMaxWidth().height(D.inviteCellH).testTag("invite-code"),
                 )
+            }
+
+            // One tap takes a code out of the clipboard: a code arrives in a message, so copying and
+            // pasting it by hand through a field that hides what it holds is the slow way round.
+            Spacer(Modifier.height(D.gapS))
+            Box(
+                Modifier
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(D.rButton))
+                    .border(1.dp, D.border, RoundedCornerShape(D.rButton))
+                    .clickable {
+                        val pasted = clipboard.getText()?.text.orEmpty()
+                            .uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }.take(6)
+                        if (pasted.isNotEmpty()) {
+                            code = pasted
+                            error = null
+                        }
+                    }
+                    .padding(horizontal = 16.dp)
+                    .testTag("invite-paste"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Paste code", color = D.ink2, fontSize = D.tLabel)
             }
 
             error?.let {
