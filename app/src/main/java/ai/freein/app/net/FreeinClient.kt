@@ -96,13 +96,7 @@ private data class ToolCallDelta(
 )
 
 @Serializable
-private data class FunctionDelta(
-    val name: String? = null,
-    val arguments: String? = null,
-    // Some gateways hang the label off the function object instead of the call; read both so the
-    // app does not depend on which side of the wire it lands on.
-    val freein_label: String? = null,
-)
+private data class FunctionDelta(val name: String? = null, val arguments: String? = null)
 
 /**
  * Talks to any OpenAI-compatible endpoint. Nothing is hard-coded beyond the URL the user
@@ -206,7 +200,9 @@ class FreeinClient {
                         delta.id?.let { acc.id = it }
                         delta.function?.name?.let { acc.name = it }
                         delta.function?.arguments?.let { acc.arguments.append(it) }
-                        (delta.freein_label ?: delta.function?.freein_label)?.let { acc.label = it }
+                        // Beside id and function on the call, never inside function: arguments is
+                        // clean JSON and never carries the label.
+                        delta.freein_label?.let { acc.label = it }
                     }
                 }
             }
