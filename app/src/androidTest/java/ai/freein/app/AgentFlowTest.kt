@@ -537,6 +537,14 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("waiting-line").fetchSemanticsNodes().isNotEmpty()
         }
         shot("25-waiting")
+        // The chat as Ash sees it: keyboard down, then keyboard up. The top bar has to clear the
+        // status bar in both, and the composer has to stay above the keys.
+        shot("40-chat-keyboard-down")
+        compose.onNodeWithTag("input").performClick()
+        Thread.sleep(900)
+        shot("41-chat-keyboard-up")
+        compose.hideKeyboard()
+        Thread.sleep(600)
         compose.onNodeWithTag("stop").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("Stopped.", substring = true).fetchSemanticsNodes().isNotEmpty()
