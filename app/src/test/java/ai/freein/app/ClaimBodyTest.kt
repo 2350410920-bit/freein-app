@@ -1,7 +1,9 @@
 package ai.freein.app
 
+import ai.freein.app.ui.alreadyRedeemed
 import ai.freein.app.ui.claimToken
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -35,5 +37,15 @@ class ClaimBodyTest {
     @Test
     fun aBodyThatIsNotJsonReadsAsNoTokenRatherThanCrashing() {
         assertEquals("", claimToken("<html>gateway</html>"))
+    }
+
+    @Test
+    fun aCodeThatWasAlreadyRedeemedIsNotACodeError() {
+        // The sentence the endpoint sends when the fifteen-minute re-claim window has passed.
+        assertTrue(alreadyRedeemed("That code has already been used."))
+        assertTrue(alreadyRedeemed("invite code already redeemed"))
+        // A genuinely wrong code must not be read as "you are signed in".
+        assertTrue(!alreadyRedeemed("That code is not one of ours."))
+        assertTrue(!alreadyRedeemed(""))
     }
 }

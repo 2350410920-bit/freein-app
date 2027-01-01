@@ -318,16 +318,26 @@ class ChatViewModel(
                     runAgent(fresh, retried = true)
                     return
                 }
-                // The re-claim did not come back with a session, so the stored token stands for
-                // nothing. Drop it, and say what the claim said: keeping it meant every later send
-                // repeated the same three steps and landed on the same sentence, which reads as an
-                // app that ignores the code the person just entered.
-                val why = when (renewed) {
+                // The re-claim did not come back with a session. Two cases, and they are not the
+                // same thing:
+                //  - "already used": the code was redeemed, so the account state is the good one and
+                //    the token stays. Telling him his code is bad while he is signed in is the worst
+                //    of both worlds, and dropping the token would leave him signed in nowhere.
+                //  - anything else: the stored token stands for nothing, so it goes, and the claim's
+                //    own words are what he sees.
+                val claimSaid = when (renewed) {
                     is Claim.Rejected -> renewed.message
                     is Claim.Unreachable -> renewed.message
                     else -> null
                 }
-                if (settings.sessionToken.isNotBlank()) {
+                val already = claimSaid != null && alreadyRedeemed(claimSaid)
+                val why = if (already) {
+                    "This phone is already signed in on that code, so it cannot be redeemed again. " +
+                        "freein refused the message anyway - try once more, or enter a fresh code in Settings."
+                } else {
+                    claimSaid
+                }
+                if (!already && settings.sessionToken.isNotBlank()) {
                     val cleared = settings.copy(sessionToken = "")
                     store.save(cleared)
                     _state.update { it.copy(settings = cleared) }

@@ -140,6 +140,17 @@ internal fun claimToken(body: String): String = try {
     ""
 }
 
+/**
+ * "This code has already been used" is not a code error, it is a statement about the account: the
+ * code was redeemed, and the phone is holding (or was holding) the session it bought. Treating it as
+ * a bad code is how a person who is signed in gets told their code is wrong.
+ */
+internal fun alreadyRedeemed(message: String): Boolean {
+    val m = message.lowercase()
+    val used = m.contains("already") && (m.contains("used") || m.contains("redeem") || m.contains("claimed"))
+    return used || m.contains("already been used") || m.contains("already used")
+}
+
 /** The server may name the account; nothing here depends on it saying so. */
 private fun nameFrom(body: String): String = try {
     val obj = kotlinx.serialization.json.Json.parseToJsonElement(body)
