@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.sp
 fun RecentChatsSheet(
     titles: List<String>,
     onPick: (String) -> Unit,
+    onStart: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
@@ -43,6 +45,9 @@ fun RecentChatsSheet(
                 .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                 .background(D.surface)
                 .heightIn(min = 150.dp)
+                // The sheet's own background goes to the bottom edge of the screen, behind the
+                // navigation bar; only the rows inside it stop above the bar.
+                .navigationBarsPadding()
                 .padding(bottom = D.gapL)
         ) {
             Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
@@ -63,12 +68,29 @@ fun RecentChatsSheet(
             )
             Box(Modifier.fillMaxWidth().height(1.dp).background(D.divider))
             if (titles.isEmpty()) {
-                Text(
-                    "No chats yet.",
-                    color = D.ink3,
-                    fontSize = D.tBody,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
-                )
+                // An empty sheet is a first screen, not a dead end: the mark, one line and the way
+                // out of here, which puts the cursor in the composer.
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp).testTag("recent-empty"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    MascotMark(block = 96.dp, disc = 52.dp, rings = false)
+                    Spacer(Modifier.height(14.dp))
+                    Text("No chats yet", color = D.ink, fontSize = D.tBody, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(16.dp))
+                    Box(
+                        Modifier
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(D.rButton))
+                            .background(D.ink)
+                            .clickable { onStart() }
+                            .padding(horizontal = 20.dp)
+                            .testTag("recent-start"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Start a chat", color = D.bg, fontSize = D.tLabel, fontWeight = FontWeight.Medium)
+                    }
+                }
             }
             titles.forEach { t ->
                 Row(

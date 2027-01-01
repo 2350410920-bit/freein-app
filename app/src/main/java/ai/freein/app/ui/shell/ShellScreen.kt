@@ -12,17 +12,25 @@ import ai.freein.app.ui.ChatScreen
 import ai.freein.app.ui.ChatViewModel
 
 /**
+ * How this account actually got in. The app has two doors - an invite code and an API key - and the
+ * settings page says which one was used instead of claiming a sign-in the app cannot perform.
+ */
+private fun signInMethod(invite: String, apiKey: String): String = when {
+    apiKey.isNotBlank() -> "Signed in with an API key"
+    invite.isNotBlank() -> "Signed in with an invite code"
+    else -> "Not signed in"
+}
+
+/**
  * The app's shell, as drawn in the Figma file. Home, Chat and Settings exist so far; the recent
- * chats sheet and the six-box invite screen follow. The native console is not in the design and is
- * not restyled by it, but it stays reachable from the Home menu so nothing that worked became
- * unreachable.
+ * chats sheet and the six-box invite screen follow.
  */
 @Composable
 fun ShellScreen(
     vm: ChatViewModel,
+    userName: String,
     dark: Boolean,
     onToggleTheme: () -> Unit,
-    onOpenConsole: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     var surface by rememberSaveable { mutableStateOf("home") }
@@ -30,28 +38,33 @@ fun ShellScreen(
     // press closed the app from the middle of a conversation.
     BackHandler(enabled = surface != "home") { surface = "home" }
     val state by vm.state.collectAsState()
+    // The name comes from the settings the view model holds, not from the copy this screen was
+    // built with: a display name saved in Settings has to show up here without a restart, and the
+    // value passed in is only the one the app started with.
+    val shownName = state.settings.name.ifBlank { userName }
     Crossfade(targetState = surface, label = "shell") { s ->
         when (s) {
             "chat" -> ChatScreen(
                 vm,
                 dark = dark,
                 onToggleTheme = onToggleTheme,
-                onOpenBot = onOpenConsole,
                 onBack = { surface = "home" },
             )
             "settings" -> SettingsScreen(
-                userName = "Ash",
+                userName = shownName,
+                signInMethod = signInMethod(state.settings.invite, state.settings.apiKey),
                 model = state.settings.model,
                 apiKeySet = state.settings.apiKey.isNotBlank(),
                 dark = dark,
                 onModel = { m -> vm.updateSettings(state.settings.copy(model = m)) },
                 onApiKey = { k -> vm.updateSettings(state.settings.copy(apiKey = k)) },
+                onName = { n -> vm.updateSettings(state.settings.copy(name = n)) },
                 onToggleTheme = onToggleTheme,
                 onSignOut = onSignOut,
                 onBack = { surface = "home" },
             )
             else -> HomeScreen(
-                userName = "Ash",
+                userName = shownName,
                 onSend = { text ->
                     val busy = state.running
                     if (!busy) vm.send(text)
@@ -61,9 +74,7 @@ fun ShellScreen(
                     surface = "chat"
                     !busy
                 },
-                onOpenConsole = onOpenConsole,
                 onOpenSettings = { surface = "settings" },
-                onOpenRecent = { surface = "chat" },
                 recentTitles = emptyList(),
             )
         }

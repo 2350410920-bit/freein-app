@@ -13,7 +13,7 @@ object D {
     // surfaces
     val bg = Color(0xFF0B0B0B)        // page
     val surface = Color(0xFF141414)   // cards, composer, code block, settings rows, disabled button, user bubble
-    val border = Color(0xFF282828)    // chip and outline-button stroke, sign-out stroke
+    val border = Color(0xFF262626)    // chip and outline-button stroke, sign-out stroke
     val divider = Color(0xFF1D1D1D)   // rules inside the settings card
     val ring = Color(0xFF232323)      // the mascot's orbit rings
     val scrim = Color(0x99000000)     // behind the recent chats sheet
@@ -25,7 +25,7 @@ object D {
     val sponsored = Color(0xFF585855) // sponsored line under an answer
     val disabledLabel = Color(0xFF7A7A76)
     val signOutLabel = Color(0xFF9D9D9B)
-    val placeholder = Color(0xFF636362)
+    val placeholder = Color(0xFF9C9C96) // the composer's "Ask anything...", readable at 3:1 or better
 
     // spacing (design px == dp at 390x844, 1:1)
     val gutter = 20.dp        // left and right page padding

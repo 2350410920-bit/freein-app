@@ -146,7 +146,8 @@ class ChatViewModel(
 
     fun refreshModels() {
         val settings = _state.value.settings
-        if (settings.apiKey.isBlank()) return
+        // A key is optional. With only an invite the model list comes back on the invite session.
+        if (settings.apiKey.isBlank() && settings.invite.isBlank()) return
         viewModelScope.launch {
             try {
                 val models = client.listModels(settings)
@@ -164,12 +165,10 @@ class ChatViewModel(
     fun send(text: String) {
         val current = _state.value
         if (current.running || text.isBlank()) return
-        if (current.settings.apiKey.isBlank()) {
-            _state.update {
-                it.copy(messages = it.messages + UiMessage(role = "error", text = "Add your freein key in settings first.", error = true))
-            }
-            return
-        }
+        // No key required. The invite code is the account: the claim set a session cookie and every
+        // request carries it, so a person who was handed a code can type and send straight away.
+        // The key stays as an option for anyone who wants to use their own.
+        if (current.settings.apiKey.isBlank() && current.settings.invite.isBlank()) return
         dropTrailingFailedAttempt()
         history.add(ChatMessage(role = "user", content = text))
         _state.update {

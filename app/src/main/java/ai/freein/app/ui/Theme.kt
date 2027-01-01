@@ -14,11 +14,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 
 /**
- * The app's look, taken from freein's own stylesheet rather than invented here: Mali for every
- * word (the same face the site and the bot page use), the same light and dark values, and no hue
- * at all - a state is a word and a filled or an empty mark, not a colour.
+ * The app's look, taken from freein's own stylesheet rather than invented here: the same light and
+ * dark values, and no hue at all - a state is a word and a filled or an empty mark, not a colour.
  *
- * Mali is OFL; the three weights are in res/font and the licence is NOTICE-mali.txt at the root.
+ * The faces are the design's: Manrope for every word, Allura for the "in" of the wordmark, IBM Plex
+ * Mono for code and keys. All three are SIL Open Font License 1.1, and the licence texts sit beside
+ * the fonts as NOTICE-manrope.txt, NOTICE-allura.txt and NOTICE-ibmplexmono.txt. Manrope ships as a
+ * variable font upstream; the four weights here are static instances cut from it with fontTools at
+ * wght 400, 500, 700 and 800, because Android's resource fonts do not carry the axis.
  */
 data class FreeinColors(
     val bg: Color,
@@ -47,22 +50,18 @@ val DarkFreein = FreeinColors(
     line2 = Color(0xFF3B3B3B),
 )
 
-val Mali = FontFamily(
-    Font(R.font.mali_regular, FontWeight.Normal),
-    Font(R.font.mali_semibold, FontWeight.SemiBold),
-    Font(R.font.mali_bold, FontWeight.Bold),
+val Manrope = FontFamily(
+    Font(R.font.manrope_regular, FontWeight.Normal),
+    Font(R.font.manrope_medium, FontWeight.Medium),
+    Font(R.font.manrope_bold, FontWeight.Bold),
+    Font(R.font.manrope_extrabold, FontWeight.ExtraBold),
 )
 
-/**
- * The wordmark's two halves, and nothing else uses them. The mark is "free" upright and "in" in an
- * italic serif, so it needs two faces the app's own Mali cannot give: Poppins SemiBold (geometric,
- * circular bowls, single-storey a) for the upright half, and Playfair Display SemiBold Italic
- * (high contrast, slab-ish feet, a spurred n) for the italic half. Both are SIL Open Font License
- * 1.1 and both files are subset to the five letters the mark uses, so the pair costs 5.8 KB.
- * See NOTICE-wordmark.txt.
- */
-val PoppinsWordmark = FontFamily(Font(R.font.wordmark_free, FontWeight.SemiBold))
-val PlayfairWordmark = FontFamily(Font(R.font.wordmark_in, FontWeight.SemiBold))
+/** Only the "in" of the wordmark uses this, at about 1.6x the size of "free". */
+val Allura = FontFamily(Font(R.font.allura_regular, FontWeight.Normal))
+
+/** Code, keys and the agent's tool lines. */
+val PlexMono = FontFamily(Font(R.font.ibmplexmono_regular, FontWeight.Normal))
 
 private val LocalFreein = staticCompositionLocalOf { LightFreein }
 
@@ -71,23 +70,23 @@ object Freein {
         @Composable get() = LocalFreein.current
 }
 
-private val MaliTypography: Typography = with(Typography()) {
+private val FreeinTypography: Typography = with(Typography()) {
     Typography(
-        displayLarge = displayLarge.copy(fontFamily = Mali),
-        displayMedium = displayMedium.copy(fontFamily = Mali),
-        displaySmall = displaySmall.copy(fontFamily = Mali),
-        headlineLarge = headlineLarge.copy(fontFamily = Mali),
-        headlineMedium = headlineMedium.copy(fontFamily = Mali),
-        headlineSmall = headlineSmall.copy(fontFamily = Mali),
-        titleLarge = titleLarge.copy(fontFamily = Mali),
-        titleMedium = titleMedium.copy(fontFamily = Mali),
-        titleSmall = titleSmall.copy(fontFamily = Mali),
-        bodyLarge = bodyLarge.copy(fontFamily = Mali),
-        bodyMedium = bodyMedium.copy(fontFamily = Mali),
-        bodySmall = bodySmall.copy(fontFamily = Mali),
-        labelLarge = labelLarge.copy(fontFamily = Mali),
-        labelMedium = labelMedium.copy(fontFamily = Mali),
-        labelSmall = labelSmall.copy(fontFamily = Mali),
+        displayLarge = displayLarge.copy(fontFamily = Manrope),
+        displayMedium = displayMedium.copy(fontFamily = Manrope),
+        displaySmall = displaySmall.copy(fontFamily = Manrope),
+        headlineLarge = headlineLarge.copy(fontFamily = Manrope),
+        headlineMedium = headlineMedium.copy(fontFamily = Manrope),
+        headlineSmall = headlineSmall.copy(fontFamily = Manrope),
+        titleLarge = titleLarge.copy(fontFamily = Manrope),
+        titleMedium = titleMedium.copy(fontFamily = Manrope),
+        titleSmall = titleSmall.copy(fontFamily = Manrope),
+        bodyLarge = bodyLarge.copy(fontFamily = Manrope),
+        bodyMedium = bodyMedium.copy(fontFamily = Manrope),
+        bodySmall = bodySmall.copy(fontFamily = Manrope),
+        labelLarge = labelLarge.copy(fontFamily = Manrope),
+        labelMedium = labelMedium.copy(fontFamily = Manrope),
+        labelSmall = labelSmall.copy(fontFamily = Manrope),
     )
 }
 
@@ -126,6 +125,6 @@ fun FreeinTheme(dark: Boolean = true, content: @Composable () -> Unit) {
         )
     }
     CompositionLocalProvider(LocalFreein provides c) {
-        MaterialTheme(colorScheme = scheme, typography = MaliTypography, content = content)
+        MaterialTheme(colorScheme = scheme, typography = FreeinTypography, content = content)
     }
 }

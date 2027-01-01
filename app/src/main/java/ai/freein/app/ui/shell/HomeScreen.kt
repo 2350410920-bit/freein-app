@@ -1,5 +1,15 @@
 package ai.freein.app.ui.shell
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,10 +18,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,12 +34,19 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextStyle
@@ -36,33 +55,83 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.freein.app.ui.Manrope
+import kotlinx.coroutines.launch
 import ai.freein.app.ui.Freein
 
 /**
  * Frame "3 - Home": menu, wordmark, avatar, the idle mascot, the greeting, two starter chips
- * and the composer pinned to the bottom. The console is one tap away in the menu.
+ * and the composer pinned to the bottom.
  */
 @Composable
 fun HomeScreen(
     userName: String,
     onSend: (String) -> Boolean,
-    onOpenConsole: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenRecent: () -> Unit,
     recentTitles: List<String> = emptyList(),
 ) {
     var text by remember { mutableStateOf("") }
-    var menu by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(false) }
+    // "Start a chat" closes the sheet and puts the cursor where the typing goes, so the button does
+    // what it says instead of leaving the person to find the field themselves.
+    val composerFocus = remember { FocusRequester() }
+    var focusComposer by remember { mutableStateOf(false) }
+    // Tapping the mascot is the one playful thing Home does: it squishes, looks happy, taps back and
+    // says something new. After half a minute with no input it dozes off and wakes on the next touch.
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val squish = remember { Animatable(1f) }
+    var pat by remember { mutableStateOf(false) }
+    var pats by remember { mutableStateOf(0) }
+    var dozing by remember { mutableStateOf(false) }
+    LaunchedEffect(pat) {
+        if (pat) {
+            kotlinx.coroutines.delay(1_600)
+            pat = false
+        }
+    }
+    LaunchedEffect(text, pat) {
+        dozing = false
+        kotlinx.coroutines.delay(30_000)
+        dozing = true
+    }
+    val lines = listOf("Hey, that tickles.", "Happy to see you.", "Got code? Bring it on.")
+    // The keyboard takes the bottom half of the screen. Rather than let the layout be crushed
+    // between the greeting and the composer, the page gives the keyboard its room and drops what
+    // is decoration: the rings go, the mascot shrinks, the chips step aside. All of it follows the
+    // IME inset on one curve, so nothing jumps when the keyboard arrives.
+    val density = LocalDensity.current
+    val imeBottom = WindowInsets.ime.getBottom(density)
+    val keyboardUp = imeBottom > 0
+    val imePad by animateDpAsState(
+        with(density) { imeBottom.toDp() },
+        animationSpec = tween(220),
+        label = "ime",
+    )
+    val markBlock by animateDpAsState(
+        if (keyboardUp) 120.dp else D.mascot,
+        animationSpec = tween(220),
+        label = "mark",
+    )
+    val markDisc by animateDpAsState(
+        if (keyboardUp) 64.dp else D.mascotDisc,
+        animationSpec = tween(220),
+        label = "disc",
+    )
     Box(Modifier.fillMaxSize().background(D.bg)) {
     Column(
         Modifier
             .fillMaxSize()
+            .statusBarsPadding()
+            .padding(bottom = imePad)
             .padding(horizontal = D.gutter)
     ) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconCircle(onClick = { menu = !menu }, tag = "home-menu") {
+            // The menu button opens the recent chats sheet itself, and the avatar opens Settings.
+            // The panel that used to drop down from the button pushed the whole page down by its
+            // own height and then asked for a second tap to reach anything.
+            IconCircle(onClick = { sheet = true }, tag = "home-menu") {
                 MenuGlyph(D.ink)
             }
             Spacer(Modifier.weight(1f))
@@ -75,45 +144,97 @@ fun HomeScreen(
                     .background(D.surface)
                     .border(1.dp, D.border, CircleShape)
                     .testTag("home-avatar")
-                    .clickable { sheet = true },
+                    .clickable { onOpenSettings() },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    userName.take(1).uppercase(),
-                    color = D.ink,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                )
+                // The initial is the account's, not a decoration: with no name from the server the
+                // circle stays empty rather than showing a letter nobody signed in with.
+                if (userName.isNotBlank()) {
+                    Text(
+                        userName.take(1).uppercase(),
+                        color = D.ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
             }
-        }
-        if (menu) {
-            Spacer(Modifier.height(D.gapS))
-            MenuPanel(
-                onOpenRecent = { menu = false; sheet = true },
-                onOpenConsole = { menu = false; onOpenConsole() },
-                onOpenSettings = { menu = false; onOpenSettings() },
-            )
         }
         Spacer(Modifier.weight(1f))
         Column(
             Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            MascotMark()
-            Spacer(Modifier.height(D.gapL))
-            Text("Hi, $userName", color = D.ink, fontSize = D.tTitle, fontWeight = FontWeight.SemiBold)
+            MascotMark(
+                block = markBlock,
+                disc = markDisc,
+                rings = !keyboardUp,
+                mood = when {
+                    pat -> Mood.Happy
+                    dozing -> Mood.Dozing
+                    else -> Mood.Idle
+                },
+                // While there are words in the composer the eyes are on them, not on the room.
+                eyeDy = if (text.isNotEmpty()) 8f else 0f,
+                scale = squish.value,
+                modifier = Modifier.testTag("mascot").clickable {
+                    pats += 1
+                    pat = true
+                    dozing = false
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    scope.launch {
+                        squish.animateTo(0.9f, tween(90))
+                        squish.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMediumLow))
+                    }
+                },
+            )
+            Spacer(Modifier.height(if (keyboardUp) D.gapS else D.gapL))
+            val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+            val hello = when {
+                hour < 12 -> "Good morning"
+                hour < 18 -> "Good afternoon"
+                else -> "Good evening"
+            }
+            Text(
+                if (userName.isBlank()) hello else "$hello, $userName",
+                color = D.ink,
+                fontSize = D.tTitle,
+                fontWeight = FontWeight.SemiBold,
+            )
             Spacer(Modifier.height(D.gapXs))
-            Text("What can I help with?", color = D.ink2, fontSize = D.tSub)
+            AnimatedVisibility(visible = pat) {
+                Text(
+                    lines[(pats - 1).coerceAtLeast(0) % lines.size],
+                    color = D.ink2,
+                    fontSize = D.tSub,
+                    modifier = Modifier.testTag("mascot-line"),
+                )
+            }
+            if (!pat) Text("What can I help with?", color = D.ink2, fontSize = D.tSub)
         }
         Spacer(Modifier.weight(1f))
         // The frame puts the pair just above the composer, full width, not under the subtitle.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(D.gapS)) {
-            Chip("Install freein", Modifier.weight(1f)) { text = "How do I install freein?" }
-            Chip("Fix an error", Modifier.weight(1f)) { text = "Fix an error" }
+        // They are starters for an empty screen; once somebody is typing they are in the way.
+        AnimatedVisibility(
+            visible = !keyboardUp,
+            enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+            exit = fadeOut(tween(120)) + shrinkVertically(tween(180)),
+        ) {
+            Column {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(D.gapS)) {
+                    // A starter is a message, not a suggestion: one tap sends it and opens the chat.
+                    // Filling the composer left the person to send it themselves, which is the tap
+                    // the chip was supposed to save.
+                    Chip("Install freein", Modifier.weight(1f)) { onSend("How do I install freein?") }
+                    Chip("Fix an error", Modifier.weight(1f)) { onSend("Fix an error") }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
         }
-        Spacer(Modifier.height(12.dp))
         Composer(
             value = text,
+            focusRequester = composerFocus,
+            requestFocus = focusComposer,
+            onFocused = { focusComposer = false },
             onValueChange = { text = it },
             onSend = {
                 val t = text.trim()
@@ -129,6 +250,7 @@ fun HomeScreen(
         RecentChatsSheet(
             titles = recentTitles,
             onPick = { t -> sheet = false; onSend(t) },
+            onStart = { sheet = false; focusComposer = true },
             onDismiss = { sheet = false },
         )
     }
@@ -136,7 +258,20 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Composer(value: String, onValueChange: (String) -> Unit, onSend: () -> Unit) {
+private fun Composer(
+    value: String,
+    focusRequester: FocusRequester,
+    requestFocus: Boolean,
+    onFocused: () -> Unit,
+    onValueChange: (String) -> Unit,
+    onSend: () -> Unit,
+) {
+    LaunchedEffect(requestFocus) {
+        if (requestFocus) {
+            focusRequester.requestFocus()
+            onFocused()
+        }
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -153,11 +288,11 @@ private fun Composer(value: String, onValueChange: (String) -> Unit, onSend: () 
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                textStyle = TextStyle(color = D.ink, fontSize = D.tBody),
+                textStyle = TextStyle(color = D.ink, fontSize = D.tBody, fontFamily = Manrope),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(D.ink),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { onSend() }),
-                modifier = Modifier.fillMaxWidth().testTag("input"),
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).testTag("input"),
             )
         }
         Box(
@@ -187,40 +322,3 @@ private fun Chip(label: String, modifier: Modifier = Modifier, onClick: () -> Un
         Text(label, color = D.ink2, fontSize = D.tLabel)
     }
 }
-
-@Composable
-private fun MenuPanel(
-    onOpenRecent: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenConsole: () -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(D.rCard))
-            .background(D.surface)
-            .padding(vertical = 4.dp)
-    ) {
-        MenuRow("Recent chats", onOpenRecent, "menu-recent")
-        MenuRow("Settings", onOpenSettings, "menu-settings")
-        MenuRow("Console", onOpenConsole, "openBot")
-    }
-}
-
-@Composable
-private fun MenuRow(label: String, onClick: () -> Unit, tag: String = "") {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(D.rowH)
-            .testTag(tag)
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, color = D.ink, fontSize = D.tBody)
-        Spacer(Modifier.weight(1f))
-        ChevronRight(D.ink3)
-    }
-}
-

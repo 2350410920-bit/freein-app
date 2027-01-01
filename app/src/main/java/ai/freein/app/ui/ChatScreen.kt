@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -71,12 +72,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
+import ai.freein.app.ui.PlexMono
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.freein.app.ui.Manrope
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.collectAsState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,7 +93,6 @@ fun ChatScreen(
     vm: ChatViewModel,
     dark: Boolean = true,
     onToggleTheme: () -> Unit = {},
-    onOpenBot: () -> Unit = {},
     onBack: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
@@ -109,21 +116,30 @@ fun ChatScreen(
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val chatLook = rememberInfiniteTransition(label = "chatLook")
+                val chatLookX by chatLook.animateFloat(
+                    initialValue = -10f,
+                    targetValue = 10f,
+                    animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+                    label = "chatLookX",
+                )
+                val waitingForFirstToken = state.running &&
+                    (state.messages.lastOrNull()?.let { it.role != "assistant" || it.text.isBlank() } ?: true)
                 ai.freein.app.ui.shell.IconCircle(
                     onClick = onBack,
                     tag = "chatBack",
                     borderColor = D.border,
                 ) { ai.freein.app.ui.shell.ChevronLeft(D.ink) }
                 Spacer(Modifier.weight(1f))
+                // Until the first token of a turn arrives the eyes look left and right: the screen
+                // is working, and a still face reads as a screen that has stopped.
                 ai.freein.app.ui.shell.MascotMark(
                     block = 30.dp,
                     disc = 28.dp,
                     discColor = D.ink,
                     eyeColor = D.bg,
                     rings = false,
-                    eyeW = 4.dp,
-                    eyeH = 8.dp,
-                    eyeGap = 6.dp,
+                    eyeDx = if (waitingForFirstToken) chatLookX else 0f,
                 )
                 Spacer(Modifier.weight(1f))
                 ai.freein.app.ui.shell.IconCircle(
@@ -138,6 +154,7 @@ fun ChatScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .imePadding()
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
             Row(
@@ -156,7 +173,7 @@ fun ChatScreen(
                     BasicTextField(
                         value = input,
                         onValueChange = { input = it },
-                        textStyle = TextStyle(color = D.ink, fontSize = D.tBody),
+                        textStyle = TextStyle(color = D.ink, fontSize = D.tBody, fontFamily = Manrope),
                         cursorBrush = SolidColor(D.ink),
                         modifier = Modifier.fillMaxWidth().testTag("input"),
                     )
@@ -250,7 +267,7 @@ fun ChatScreen(
                     }
                 }
                 if (state.activity.isNotEmpty()) {
-                    item { Text("Agent activity", fontSize = 11.sp, color = Freein.colors.ink2, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 8.dp)) }
+                    item { Text("Agent activity", fontSize = 11.sp, color = Freein.colors.ink2, fontFamily = PlexMono, modifier = Modifier.padding(top = 8.dp)) }
                     items(state.activity, key = { it.id }) { item -> ActivityCard(item) }
                 }
             }
@@ -436,7 +453,7 @@ private fun Starter(
     ) {
         Text(
             mark,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = PlexMono,
             fontSize = 12.sp,
             color = c.ink2,
             modifier = Modifier.width(26.dp).padding(top = 2.dp),
@@ -493,7 +510,7 @@ private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpen
                     color = textColor,
                     fontSize = 15.sp,
                     lineHeight = 21.sp,
-                    fontFamily = Mali,
+                    fontFamily = Manrope,
                 )
             } else {
                 segments(text).forEach { segment ->
@@ -504,7 +521,7 @@ private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpen
                                 color = textColor,
                                 fontSize = 15.sp,
                                 lineHeight = 21.sp,
-                                fontFamily = Mali,
+                                fontFamily = Manrope,
                             )
                         }
                         is Segment.Command -> CodeCard(segment.code)
@@ -516,7 +533,7 @@ private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpen
                     "Sponsored · This spot is open to sponsors",
                     color = c.ink2,
                     fontSize = 11.sp,
-                    fontFamily = Mali,
+                    fontFamily = Manrope,
                     modifier = Modifier.padding(top = 10.dp).testTag("sponsored"),
                 )
             }
@@ -541,7 +558,7 @@ private fun MessageBubble(message: UiMessage, sponsored: Boolean = false, onOpen
                     color = textColor,
                     fontSize = 15.sp,
                     lineHeight = 21.sp,
-                    fontFamily = Mali,
+                    fontFamily = Manrope,
                 )
             }
         }
@@ -600,7 +617,7 @@ private fun CodeCard(code: String) {
             modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("terminal", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = c.ink2)
+            Text("terminal", fontSize = 11.sp, fontFamily = PlexMono, color = c.ink2)
             Spacer(Modifier.weight(1f))
             Text(
                 "Copy",
@@ -615,7 +632,7 @@ private fun CodeCard(code: String) {
             text = code,
             fontSize = 12.sp,
             lineHeight = 17.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = PlexMono,
             color = c.ink,
             modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
         )
@@ -641,13 +658,13 @@ private fun ActivityCard(item: ActivityItem) {
                     fontSize = 12.sp,
                 )
                 Text(item.title, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Freein.colors.ink)
-                Text("  ${item.tool}", fontSize = 11.sp, color = Freein.colors.ink2, fontFamily = FontFamily.Monospace)
+                Text("  ${item.tool}", fontSize = 11.sp, color = Freein.colors.ink2, fontFamily = PlexMono)
             }
             SelectionContainer {
                 Text(
                     item.detail,
                     fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = PlexMono,
                     color = Freein.colors.ink2,
                     modifier = Modifier
                         .padding(top = 8.dp)
@@ -674,7 +691,7 @@ private fun ApprovalDialog(approval: ApprovalRequest, onAnswer: (Boolean) -> Uni
                 SelectionContainer {
                     Text(
                         text = approval.detail,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = PlexMono,
                         fontSize = 12.sp,
                         modifier = Modifier
                             .padding(top = 8.dp)
