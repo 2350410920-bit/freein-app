@@ -3,6 +3,7 @@ package ai.freein.app
 import ai.freein.app.ui.shell.MochiBeat
 import ai.freein.app.ui.shell.MochiPlayer
 import ai.freein.app.ui.shell.MochiTouch
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,14 +37,19 @@ class MochiPlayTest {
 
     @Test
     fun everyIdleBehaviourIsReachable() {
+        // The two blink beats are not in the pool any more: they run on their own three-to-six
+        // second clock, so a blink is a rhythm rather than a behaviour. Everything else must still
+        // come up.
         val player = MochiPlayer()
+        val pool = MochiBeat.values().filter { it != MochiBeat.Blink && it != MochiBeat.BlinkTwice }
         val seen = HashSet<MochiBeat>()
         var last: MochiBeat? = null
         repeat(2000) {
             last = player.nextIdle(last)
             seen.add(last!!)
         }
-        assertTrue("reached " + seen.size + " of " + MochiBeat.values().size, seen.size == MochiBeat.values().size)
+        assertTrue("reached " + seen.size + " of " + pool.size, seen.size == pool.size)
+        assertFalse("a blink came out of the pool", seen.contains(MochiBeat.Blink) || seen.contains(MochiBeat.BlinkTwice))
     }
 
     @Test
