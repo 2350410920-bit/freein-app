@@ -27,6 +27,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.printToString
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -847,9 +848,21 @@ class AgentFlowTest {
                 .filter { it.startsWith("tap ") || it.startsWith("cause=") }
                 .takeLast(12)
                 .joinToString(" | ")
+            // If the egg fired but its line was never found, the question is whether the bubble was
+            // composed at all: a bubble node means the beat ran and the words were there to find, no
+            // bubble node means the beat never put one up. The tree is printed either way, so the
+            // log answers that instead of leaving it to another run.
+            val bubbles = runCatching {
+                compose.onAllNodesWithTag("login-mascot-bubble", useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+            }.getOrDefault(emptyList())
             println("after five taps on the body: $afterBody")
+            println("bubble nodes on screen: ${bubbles.size}")
+            println("semantics tree: " + runCatching {
+                compose.onRoot(useUnmergedTree = true).printToString(maxDepth = 40)
+            }.getOrDefault("<could not read the tree>"))
             throw AssertionError(
-                "taps on the drawn body never made the easter egg (waited ${System.currentTimeMillis() - bodyAt} ms; trace: $afterBody)",
+                "taps on the drawn body never made the easter egg (waited ${System.currentTimeMillis() - bodyAt} ms; bubble nodes: ${bubbles.size}; trace: $afterBody)",
                 e,
             )
         }
