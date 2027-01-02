@@ -1548,10 +1548,12 @@ class AgentFlowTest {
             "93-bubble-long",
         )
         // A sponsor line belongs to an answer whose turn already had two questions behind it. The
-        // first answer was one question old when it was written, so it must not grow one later.
+        // first answer was one question old when it was written, so it must not grow one later -
+        // and the two answers written after it each carry their own, so there are two here, not
+        // three and not one.
         assertEquals(
-            "only the answer written after the second question may carry a sponsor line",
-            1,
+            "the first answer must not have grown a sponsor line, and each later answer keeps its own",
+            2,
             compose.onAllNodesWithTag("sponsored").fetchSemanticsNodes().size,
         )
 
