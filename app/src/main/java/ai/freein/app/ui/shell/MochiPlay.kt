@@ -211,7 +211,7 @@ private fun easeOut(u: Float): Float {
 private fun easeInOut(u: Float): Float = u * u * (3f - 2f * u)
 
 /** 0 at both ends, 1 in the middle. One beat of a sine, for a movement that returns home. */
-private fun pulse(u: Float): Float = sin(PI * u.coerceIn(0f, 1f))
+private fun pulse(u: Float): Float = sin(PI.toFloat() * u.coerceIn(0f, 1f))
 
 /** In over [a], held, out over [b], returning 0..1. The shape of a lean or a crouch. */
 private fun envelope(t: Float, a: Float, holdEnd: Float, b: Float): Float = when {
