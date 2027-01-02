@@ -56,7 +56,7 @@ import ai.freein.app.ui.Manrope
  * The models the freein endpoint answers to. Only what /v1/models serves: the gateway refuses a
  * retired id outright, so offering one here hands a person a model that answers with an error.
  */
-val SHELL_MODELS = listOf("auto", "freein-coder")
+val SHELL_MODELS = listOf("auto")
 
 /**
  * Frame "5 - Settings": back, title, the signed-in avatar and name, one card of rows and the

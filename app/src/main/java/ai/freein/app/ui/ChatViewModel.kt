@@ -8,6 +8,7 @@ import ai.freein.app.agent.Tools
 import ai.freein.app.agent.Workspace
 import ai.freein.app.net.ChatMessage
 import ai.freein.app.net.Failures
+import ai.freein.app.net.HttpRefusal
 import ai.freein.app.net.FreeinClient
 import ai.freein.app.net.ModelInfo
 import ai.freein.app.net.StreamEvent
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import java.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
@@ -613,7 +615,7 @@ class ChatViewModel(
                 val buffer = StringBuilder()
                 val calls = mutableListOf<ToolCall>()
 
-                streamTurn(settings, assistantId, buffer, calls)
+                streamTurnWithRetry(settings, assistantId, buffer, calls, turnId)
 
                 val answer = buffer.toString()
                 if (answer.isBlank() && calls.isNotEmpty()) {
@@ -810,11 +812,51 @@ class ChatViewModel(
      * goes away the moment the first token lands, so a slow start reads as waiting rather than as
      * a broken screen.
      */
+    /**
+     * One streamed turn, with a bounded retry on the failures that are worth one.
+     *
+     * Two rules decide whether a second attempt happens, and both are about not making things worse:
+     *  - only a connection failure or a 5xx, never a 4xx: a refusal is an answer, and asking again
+     *    cannot change it;
+     *  - only before anything arrived. Once a delta is in the buffer the answer is partial, and a
+     *    retry would append a second beginning to it. A half answer marked "stopped" is honest; two
+     *    beginnings stitched together is not.
+     *
+     * [turnId] is the turn's own id, generated once when the person pressed send and reused on every
+     * attempt, so the endpoint can recognise a repeat rather than queue the same question twice.
+     */
+    private suspend fun streamTurnWithRetry(
+        settings: AppSettings,
+        assistantId: String,
+        buffer: StringBuilder,
+        calls: MutableList<ToolCall>,
+        turnId: String,
+    ) {
+        var attempt = 0
+        while (true) {
+            try {
+                streamTurn(settings, assistantId, buffer, calls, turnId)
+                return
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val retryable = (e is HttpRefusal && e.code in 500..599) ||
+                    (e is IOException && e !is HttpRefusal)
+                if (!retryable || attempt >= MAX_SEND_RETRIES || buffer.isNotEmpty() || calls.isNotEmpty()) throw e
+                attempt++
+                // Short, and jittered: a busy endpoint should not get every phone at once.
+                delay(300L * attempt + kotlin.random.Random.nextLong(0L, 250L))
+                _state.update { it.copy(waiting = true) }
+            }
+        }
+    }
+
     private suspend fun streamTurn(
         settings: AppSettings,
         assistantId: String,
         buffer: StringBuilder,
         calls: MutableList<ToolCall>,
+        turnId: String,
     ) = coroutineScope {
         var heard = false
         val waitingTimer = launch {
@@ -823,7 +865,7 @@ class ChatViewModel(
         }
         var done = false
         try {
-            client.stream(settings, history.toList(), Tools.defs).collect { event ->
+            client.stream(settings, history.toList(), Tools.defs, messageId = turnId).collect { event ->
                 when (event) {
                     is StreamEvent.Text -> {
                         if (!heard) {
@@ -901,6 +943,9 @@ class ChatViewModel(
 
     companion object {
         const val MAX_STEPS = 8
+
+        /** Two retries at most: a message that cannot get through in three tries is an error to show. */
+        const val MAX_SEND_RETRIES = 2
 
         /** Ten seconds of silence before the screen says it is waiting. */
         const val WAITING_MS = 10_000L

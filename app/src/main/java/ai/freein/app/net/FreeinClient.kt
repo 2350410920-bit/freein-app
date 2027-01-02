@@ -180,6 +180,12 @@ class FreeinClient {
         settings: AppSettings,
         messages: List<ChatMessage>,
         tools: List<ToolDef>,
+        /**
+         * The turn's own id, generated once when the person pressed send. Sent on every attempt,
+         * including a retry, so an endpoint that dedupes can recognise the repeat instead of
+         * queueing the same question twice. Null on paths that are not a person's message.
+         */
+        messageId: String? = null,
     ): Flow<StreamEvent> = flow {
         val payload = chatPayload(settings, messages, tools)
 
@@ -189,6 +195,7 @@ class FreeinClient {
             .header("Accept", "text/event-stream")
             .header("x-freein-tool-labels", "1")
             .header("x-freein-lang", language())
+            .apply { if (!messageId.isNullOrBlank()) header("x-freein-msg-id", messageId) }
             .post(payload.toRequestBody("application/json".toMediaType()))
             .build()
 
