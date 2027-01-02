@@ -63,6 +63,7 @@ ls -l shots/typing.mp4 2>/dev/null || true
 # hundred milliseconds apart, which are assembled into a short video afterwards; screenrecord writes
 # nothing on this emulator, pinned size or not.
 echo "=== typing indicator: real-time frames"
+mkdir -p shots
 $A shell am force-stop ai.freein.app
 $A shell am start -n ai.freein.app/.MainActivity --ez typingPreview true >/dev/null || true
 sleep 3
