@@ -94,6 +94,35 @@ $A shell 'rm -f /sdcard/lb*.png' || true
 $A shell am force-stop ai.freein.app
 echo "== login frames: $(ls shots/lb*.png 2>/dev/null | wc -l)"
 
+# The character's scenes. A fall comes every three to six minutes, so the page takes a debug extra
+# that plays one scene a second after it opens: same composable, same clock, no test-only drawing.
+echo "=== mascot scenes: greet, walk, fall, and a tap that gets it up"
+for scene in greet walk; do
+  $A shell am force-stop ai.freein.app
+  $A shell am start -n ai.freein.app/.MainActivity --ez loginPreview true --es loginScene $scene >/dev/null || true
+  sleep 1
+  for i in 1 2 3 4 5 6 7 8; do
+    $A exec-out screencap -p > "shots/scene-$scene-$i.png" || true
+    sleep 0.35
+  done
+done
+$A shell am force-stop ai.freein.app
+$A shell am start -n ai.freein.app/.MainActivity --ez loginPreview true --es loginScene fall >/dev/null || true
+sleep 1
+# It goes over at about 1.2s, wriggles, lies there with a bubble, and would get up after 12 to 18s.
+for i in $(seq 1 24); do
+  $A exec-out screencap -p > "shots/scene-fall-$i.png" || true
+  sleep 0.35
+done
+# The mascot is a 132dp box, centred, near the top of the page: 540, 520 on a 1080-wide screen.
+$A shell input tap 540 520 || true
+for i in $(seq 25 32); do
+  $A exec-out screencap -p > "shots/scene-fall-$i.png" || true
+  sleep 0.35
+done
+$A shell am force-stop ai.freein.app
+echo "== scene frames: $(ls shots/scene-*.png 2>/dev/null | wc -l)"
+
 # The same page with the phone's animations off. Nothing may move, and a tap must still change the
 # face: six frames a third of a second apart, and they should be identical. Measured rather than
 # eyeballed, by comparing the files afterwards.

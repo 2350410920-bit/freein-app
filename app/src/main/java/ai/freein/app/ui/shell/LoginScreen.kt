@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,6 +83,8 @@ fun LoginScreen(
     busy: Boolean,
     error: String?,
     onGoogle: () -> Unit,
+    /** Debug only: a mascot scene to play once, for captures. Null in every real build. */
+    scene: String? = null,
 ) {
     val c = Freein.colors
     val uri = LocalUriHandler.current
@@ -126,13 +129,36 @@ fun LoginScreen(
                             // Away from the middle counts as "near it": the mascot notices the hand
                             // rather than taking it as a poke.
                             val near = kotlin.math.abs(at.x - cx) > w * 0.30f || at.y > h * 0.74f
-                            player.tap(near = near, fromLeft = at.x < cx)
+                            // While it is on the floor a tap means "get up", not "do a trick".
+                            if (!player.wakeIfDown()) player.tap(near = near, fromLeft = at.x < cx)
                         }
                     }
                     .testTag("login-mascot"),
                 contentAlignment = Alignment.Center,
             ) {
-                MochiPlay(size = 132.dp, player = player, motionEnabled = motion)
+                MochiPlay(size = 132.dp, player = player, motionEnabled = motion, forceScene = scene)
+                // The bubble is placed, not laid out: offset moves it without giving it any space, so
+                // the wordmark, the consent line and the button stay exactly where they were. It sits
+                // above the mascot, in the gap that is already empty.
+                player.bubble?.let { said ->
+                    Box(
+                        modifier = Modifier
+                            .offset(y = (-58).dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(c.bg2)
+                            .border(1.dp, c.line2, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                            .testTag("login-mascot-bubble"),
+                    ) {
+                        Text(
+                            said,
+                            color = c.ink,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(22.dp))

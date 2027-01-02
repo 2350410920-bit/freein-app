@@ -92,11 +92,34 @@ private class TouchBeat(val beat: MochiTouch) : Beat {
  * The handle the login screen holds: it asks for a touch beat, and it owns the one clock the
  * drawing reads. Nothing here is a composable, so the pool survives a recomposition.
  */
+/**
+ * What the character is doing, as opposed to what the drawing is showing. The beats in [MochiBeat]
+ * are single gestures; a stage is a short scene made of them. Only one stage runs at a time, and
+ * every one of them ends back at [Idle].
+ */
+enum class MochiStage { Idle, Greet, WalkHop, Fall, Struggle, Down, GetUp }
+
+/**
+ * What it says while it is on the floor. Ash asked for "help me q~q" and it stays, but a character
+ * that says the same sentence every time stops being alive by the third fall. None of these ask the
+ * person to do anything: this is a login screen, not a support chat.
+ */
+private val DOWN_LINES = listOf("help me q~q", "i'm ok... i'm ok", "ow. carry on", "down. but dignified")
+
+/** The greeting is the one most people will see, so it is the shortest and the warmest. */
+private val GREET_LINES = listOf("hello", "hi!", "hello there")
+
 /** Everything except the two blink beats: those are a rhythm, not a behaviour. */
 private val IDLE_POOL = MochiBeat.values().filter { it != MochiBeat.Blink && it != MochiBeat.BlinkTwice }.toTypedArray()
 
 /** How far the eyes travel at full gaze, in viewbox units. The eye is ~13 units wide. */
 private const val GAZE_RANGE = 2.6f
+
+/** How far over it goes at a full fall, in degrees. Not quite flat: flat reads as broken. */
+private const val FALL_ANGLE = 86f
+
+/** How far the body drops as it goes over, in viewbox units per degree. */
+private const val FALL_DROP = 0.42f
 
 /**
  * How long a turn takes, in milliseconds. Fast enough to read as a movement, slow enough to see.
@@ -112,6 +135,20 @@ private const val GAZE_HIGHLIGHT = 0.5f
 class MochiPlayer internal constructor() {
     internal val clock = mutableFloatStateOf(0f)
     internal var face by mutableStateOf(MochiState.Idle)
+
+    /** Which scene is running. Idle means the beat pool has it. */
+    internal var stage by mutableStateOf(MochiStage.Idle)
+
+    /** The speech bubble's text, or null when there is no bubble. Drawn outside the layout. */
+    internal var bubble by mutableStateOf<String?>(null)
+
+    /** How far over it has gone, in degrees, and how far down, in viewbox units. */
+    internal val fallRot = mutableFloatStateOf(0f)
+    internal val fallTY = mutableFloatStateOf(0f)
+
+    /** A tap while it is down ends the scene early. */
+    private val wakeup = Channel<Unit>(Channel.CONFLATED)
+    private var stageJob: Job? = null
     internal var current: Beat? = null
         private set
 
@@ -234,6 +271,109 @@ class MochiPlayer internal constructor() {
         }
     }
 
+    // ---------------------------------------------------------------- the scenes
+
+    /** Short hops, like walking in place: every twelve to twenty seconds. */
+    internal fun nextWalkMillis(): Long = 12_000L + random.nextLong(8_000L)
+
+    /** A greeting: the common one, so it comes on the first idle minute, not the third. */
+    internal fun nextGreetMillis(): Long = 45_000L + random.nextLong(45_000L)
+
+    /**
+     * Falling over. Three to six minutes: funny on the twentieth viewing, tiresome every thirty
+     * seconds. This is the rarest thing the character does, on purpose.
+     */
+    internal fun nextFallMillis(): Long = 180_000L + random.nextLong(180_000L)
+
+    /** How long it lies there before picking itself up. */
+    internal fun nextDownMillis(): Long = 12_000L + random.nextLong(6_000L)
+
+    /** Ease a float from [from] to [to] over [ms], one frame at a time, then land exactly on [to]. */
+    private suspend fun ease(from: Float, to: Float, ms: Float, set: (Float) -> Unit) {
+        val start = System.nanoTime()
+        while (true) {
+            val u = ((System.nanoTime() - start) / 1_000_000f / ms).coerceIn(0f, 1f)
+            val e = u * u * (3f - 2f * u)
+            set(from + (to - from) * e)
+            if (u >= 1f) break
+            withFrameNanos { }
+        }
+        set(to)
+    }
+
+    private fun setFall(deg: Float) {
+        fallRot.floatValue = deg
+        fallTY.floatValue = deg * FALL_DROP
+    }
+
+    /** Walking in place: two or three short hops from the pool, then back to whatever it was doing. */
+    internal fun walkHop(scope: CoroutineScope) {
+        if (!motionEnabled || stage != MochiStage.Idle) return
+        stageJob = scope.launch {
+            stage = MochiStage.WalkHop
+            repeat(2 + random.nextInt(2)) {
+                request(IdleBeat(MochiBeat.Hop))
+                delay(700L + random.nextLong(300L))
+            }
+            stage = MochiStage.Idle
+        }
+    }
+
+    /**
+     * The greeting: a small bounce, a happy face and one word, gone before it is something to
+     * dismiss. Nothing about it moves the page.
+     */
+    internal fun greet(scope: CoroutineScope) {
+        if (!motionEnabled || stage != MochiStage.Idle) return
+        stageJob = scope.launch {
+            stage = MochiStage.Greet
+            request(TouchBeat(MochiTouch.TapHappy))
+            bubble = GREET_LINES[random.nextInt(GREET_LINES.size)]
+            delay(1_500L)
+            bubble = null
+            stage = MochiStage.Idle
+        }
+    }
+
+    /**
+     * The fall, in four beats: over it goes, a wriggle while it tries, a lie-down with something to
+     * say, then up again - on its own after a while, or at the first tap.
+     */
+    internal fun fallOver(scope: CoroutineScope) {
+        if (!motionEnabled || stage != MochiStage.Idle) return
+        stageJob = scope.launch {
+            stage = MochiStage.Fall
+            face = MochiState.Surprised
+            ease(0f, FALL_ANGLE, 520f) { setFall(it) }
+            stage = MochiStage.Struggle
+            // Three tries, each a little smaller: it is not getting up yet, and it knows it.
+            repeat(3) { i ->
+                val amp = 5f - i
+                ease(FALL_ANGLE, FALL_ANGLE - amp, 150f) { setFall(it) }
+                ease(FALL_ANGLE - amp, FALL_ANGLE + amp, 150f) { setFall(it) }
+            }
+            ease(FALL_ANGLE + 2f, FALL_ANGLE, 160f) { setFall(it) }
+            stage = MochiStage.Down
+            face = MochiState.Dozing
+            bubble = DOWN_LINES[random.nextInt(DOWN_LINES.size)]
+            // Either the tap arrives, or the wait runs out. Whichever comes first.
+            withTimeoutOrNull(nextDownMillis()) { wakeup.receive() }
+            bubble = null
+            stage = MochiStage.GetUp
+            face = MochiState.Idle
+            ease(FALL_ANGLE, 0f, 420f) { setFall(it) }
+            setFall(0f)
+            stage = MochiStage.Idle
+        }
+    }
+
+    /** A tap while it is down: it gets up now rather than waiting out the timer. */
+    internal fun wakeIfDown(): Boolean {
+        if (stage != MochiStage.Down && stage != MochiStage.Struggle) return false
+        wakeup.trySend(Unit)
+        return true
+    }
+
     /** A saccade: a small jump to a new direction, every couple of seconds, with a pause after. */
     internal fun nextSaccadeMillis(): Long = 1800L + random.nextLong(2200L)
 
@@ -308,6 +448,12 @@ fun MochiPlay(
     player: MochiPlayer,
     motionEnabled: Boolean,
     modifier: Modifier = Modifier,
+    /**
+     * Debug only: a scene to play once, a second in, instead of waiting for the character's own
+     * clock. A fall comes every three to six minutes, so a capture run cannot wait for one. Null in
+     * every real build.
+     */
+    forceScene: String? = null,
 ) {
     player.motionEnabled = motionEnabled
     val clock = player.clock
@@ -332,6 +478,36 @@ fun MochiPlay(
                 player.saccade(driver)
             }
         }
+        // The character's own clock: hops, a greeting, and - rarely - a fall. Each one is a short
+        // scene that ends itself; none of them is a frame loop, so an idle screen costs nothing.
+        if (forceScene != null) {
+            launch {
+                delay(1_200L)
+                when (forceScene) {
+                    "fall" -> player.fallOver(driver)
+                    "greet" -> player.greet(driver)
+                    "walk" -> player.walkHop(driver)
+                }
+            }
+        }
+        if (forceScene == null) launch {
+            while (true) {
+                delay(player.nextWalkMillis())
+                player.walkHop(driver)
+            }
+        }
+        if (forceScene == null) launch {
+            while (true) {
+                delay(player.nextGreetMillis())
+                player.greet(driver)
+            }
+        }
+        if (forceScene == null) launch {
+            while (true) {
+                delay(player.nextFallMillis())
+                player.fallOver(driver)
+            }
+        }
         // The body turns now and then: three-quarter most of the time, a full side view sometimes,
         // the back rarely. It eases back to the front on its own.
         launch {
@@ -346,7 +522,10 @@ fun MochiPlay(
         while (true) {
             // Waiting for a hand: no frame is requested while this delay runs.
             val asked = withTimeoutOrNull(player.nextGapMillis()) { player.receive() }
-            val idle = if (asked == null) player.nextIdle(last) else null
+            // A scene of its own (a greeting, a fall) owns the body while it runs: no idle beat is
+            // started underneath it, or the two would fight over the same pose.
+            val idle = if (asked == null && player.stage == MochiStage.Idle) player.nextIdle(last) else null
+            if (asked == null && idle == null) continue
             val beat: Beat = asked ?: IdleBeat(idle!!)
             if (idle != null) last = idle
             player.start(beat)
@@ -378,6 +557,10 @@ fun MochiPlay(
                 hlDY = -GAZE_HIGHLIGHT * player.gazeY.floatValue * GAZE_RANGE,
                 turn = player.turn.floatValue,
                 back = player.back.floatValue,
+                // A fall is the body going over: rotation about the low pivot plus a drop, both
+                // driven by the same number so they cannot disagree.
+                rot = posed.rot + player.fallRot.floatValue,
+                ty = posed.ty + player.fallTY.floatValue,
             ),
             showOutline = false,
         )

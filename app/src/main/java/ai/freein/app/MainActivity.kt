@@ -52,10 +52,13 @@ class MainActivity : ComponentActivity() {
         // test clock can drive and no single frame can show. This path draws the real screen in the
         // real app so a device can photograph the sequence. Debug builds only.
         val loginPreview = BuildConfig.DEBUG && intent.getBooleanExtra("loginPreview", false)
+        // Debug only: play one mascot scene (fall, greet, walk) a second after the page opens, so a
+        // capture run can photograph something that normally happens every few minutes.
+        val loginScene = if (BuildConfig.DEBUG) intent.getStringExtra("loginScene") else null
         setContent {
             if (loginPreview) {
                 FreeinTheme(dark = true) {
-                    ai.freein.app.ui.shell.LoginScreen(busy = false, error = null, onGoogle = {})
+                    ai.freein.app.ui.shell.LoginScreen(busy = false, error = null, onGoogle = {}, scene = loginScene)
                 }
                 return@setContent
             }
