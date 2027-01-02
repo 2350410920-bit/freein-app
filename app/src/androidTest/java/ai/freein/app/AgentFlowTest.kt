@@ -306,7 +306,6 @@ class AgentFlowTest {
     fun anEmptyChatIsNotTheHomeScreen() {
         // The route that leaves an empty transcript: get into the chat, then ask for a new one.
         compose.onNodeWithTag("input").performTextInput("hello")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("newChat").fetchSemanticsNodes().isNotEmpty()
@@ -373,7 +372,6 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("input").performTextInput("hi")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(30_000) {
             compose.onAllNodesWithText("refused this request", substring = true)
@@ -413,7 +411,6 @@ class AgentFlowTest {
     @Test
     fun theConversationSurvivesARestart() {
         compose.onNodeWithTag("input").performTextInput("read notes.txt and add bread to my list")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         // The turn writes notes.txt behind an approval in this suite, so give it the approval.
         compose.waitUntil(20_000) {
@@ -479,7 +476,6 @@ class AgentFlowTest {
         holdChat.set(true)
         try {
             compose.onNodeWithTag("input").performTextInput("what is in my notes")
-            compose.hideKeyboard()
             compose.onNodeWithTag("send").performClick()
             compose.waitUntil(20_000) {
                 compose.onAllNodesWithTag("turn-live").fetchSemanticsNodes().isNotEmpty()
@@ -515,9 +511,11 @@ class AgentFlowTest {
         compose.waitForIdle()
         Thread.sleep(300)
         val capped = height()
+        // The box stops at its own ceiling (132dp in ChatScreen) and scrolls inside itself after
+        // that. Comparing against the five-line height was an accident of the old box size.
         assertTrue(
-            "the composer grew without a limit: $fiveLines -> $capped",
-            capped <= fiveLines + androidx.compose.ui.unit.Dp(8f),
+            "the composer grew past its ceiling: $fiveLines -> $capped",
+            capped <= androidx.compose.ui.unit.Dp(132f),
         )
         shot("81-composer-capped")
     }
@@ -802,7 +800,6 @@ class AgentFlowTest {
     fun agentListsReadsAndWritesWithApproval() {
         seedNotes()
         compose.onNodeWithTag("input").performTextInput("read notes.txt and add bread to my list")
-        compose.hideKeyboard() // otherwise the tap lands on the keyboard, not on send
         compose.onNodeWithTag("send").performClick()
 
         // 1. the answer streams in
@@ -859,54 +856,11 @@ class AgentFlowTest {
     }
 
     /** Lazy lists only compose what is on screen, so scroll to the node before looking for it. */
-    /**
-     * Home with the keyboard open, and again with it closed. The page has to give the keyboard its
-     * room: the mascot shrinks and the composer keeps its full height just above the keys. The
-     * starter cards that used to step aside are gone from the app, so the mascot's own height is
-     * the signal now. Both states are shot, because the bug was only visible in one of them.
-     * This needs a soft keyboard on the device; with nothing but a hardware keyboard the IME never
-     * opens and the open half of this test has nothing to check.
-     */
-    @Test
-    fun homeWithKeyboard() {
-        val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-            .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
-        scenario = relaunch(intent)
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
-        }
-        // Closed: Home is the mascot, the greeting and the composer, and nothing else competing.
-        val mascotClosed = compose.onNodeWithTag("mascot").getBoundsInRoot().let { it.bottom - it.top }
-        assertTrue(compose.onAllNodesWithText("What can I help with?").fetchSemanticsNodes().isNotEmpty())
-        assertEquals(
-            "the starter cards are back on Home",
-            0,
-            compose.onAllNodesWithText("Install freein", substring = true).fetchSemanticsNodes().size,
-        )
-        shot("21-home-keyboard-closed")
-
-        compose.onNodeWithTag("input").performClick()
-        compose.waitUntil(20_000) {
-            runCatching { compose.onNodeWithTag("mascot").getBoundsInRoot().let { it.bottom - it.top } < mascotClosed }
-                .getOrDefault(false)
-        }
-        compose.onNodeWithTag("send").assertIsDisplayed()
-        compose.onNodeWithTag("input").assertIsDisplayed()
-        // The page moves on a 220ms curve, so a frame taken the instant the chips disappear catches
-        // the composer mid-flight, behind the keyboard. Let it settle: the shot is the evidence, and
-        // evidence of a transition proves nothing about the state it lands in.
-        compose.waitForIdle()
-        Thread.sleep(900)
-        shot("21-home-keyboard-open")
-
-        compose.hideKeyboard()
-        compose.waitUntil(20_000) {
-            runCatching { compose.onNodeWithTag("mascot").getBoundsInRoot().let { it.bottom - it.top } >= mascotClosed }
-                .getOrDefault(false)
-        }
-        compose.onNodeWithTag("send").assertIsDisplayed()
-    }
+    // `homeWithKeyboard` tested the home screen with the keyboard down and up: the mascot's size
+    // change and the greeting above the composer. There is no home screen now, the header keeps
+    // its size whatever the keyboard does, and the surface with the keys up is covered by
+    // InsetsTest.theComposerClearsTheGestureBar and the 40/41 frames.
+    // Its assertions were about a screen that no longer exists, so it went with it.
 
     /**
      * Invite only, no key at all: the composer has to send and an answer has to come back. The mock
@@ -960,7 +914,6 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("input").performTextInput("hello with only an invite")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithText("Hello from the invite session.", substring = true)
@@ -1043,15 +996,10 @@ class AgentFlowTest {
         shot("19b-settings-name")
         compose.onNodeWithTag("settings-back").performClick()
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("Ash", substring = true).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("chatRecent").fetchSemanticsNodes().isNotEmpty()
         }
-        // The mascot answers a tap: a line appears under the greeting, which is the visible half of
-        // the squish and the haptic.
-        compose.onNodeWithTag("mascot").performClick()
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("mascot-line").fetchSemanticsNodes().isNotEmpty()
-        }
-        shot("19c-mascot-pat")
+        // The greeting and the mascot's tap line were home's. The chat surface has neither, so the
+        // name is checked where it now lives: the settings row that holds it.
         compose.waitForIdle()
 
         server.dispatcher = object : Dispatcher() {
@@ -1083,7 +1031,6 @@ class AgentFlowTest {
         // The starter cards that used to open the chat in one tap are gone from the app, so the
         // composer is the way in.
         compose.onNodeWithTag("input").performTextInput("How do I install freein?")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("chat").fetchSemanticsNodes().isNotEmpty()
@@ -1106,7 +1053,6 @@ class AgentFlowTest {
     fun theWaitingLineAndTheStopControl() {
         holdChat.set(true)
         compose.onNodeWithTag("input").performTextInput("hold this open")
-        compose.hideKeyboard() // the composer's send sits under the keyboard
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag("stop").fetchSemanticsNodes().isNotEmpty()
@@ -1121,7 +1067,6 @@ class AgentFlowTest {
         compose.onNodeWithTag("input").performClick()
         Thread.sleep(900)
         shot("41-chat-keyboard-up")
-        compose.hideKeyboard()
         Thread.sleep(600)
         compose.onNodeWithTag("stop").performClick()
         compose.waitUntil(10_000) {
@@ -1227,7 +1172,6 @@ class AgentFlowTest {
         assertTrue("the header mascot drew nothing: $mascot", (mascot.right - mascot.left).value > 0f && (mascot.bottom - mascot.top).value > 0f)
         shot("27-chat-header-no-name")
         compose.onNodeWithTag("input").performTextInput("say hello")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithText("did not accept", substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -1263,7 +1207,6 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("input").performTextInput("say hello")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithText("did not accept", substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -1317,7 +1260,6 @@ class AgentFlowTest {
         val stored = SettingsStore(ctx).load()
         assertTrue("the claim's token was not stored", stored.sessionToken == "fi_s_testtoken")
         compose.onNodeWithTag("input").performTextInput("say hello")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         // Read the request before waiting on the screen: a wrong credential then reports itself as a
         // wrong credential, instead of as a screen that stayed empty.

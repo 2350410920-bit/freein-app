@@ -165,7 +165,7 @@ class InsetsTest {
         shot("51-home-composer-bottom")
         val (status, nav) = insets()
         val input = compose.onNodeWithTag("input").getBoundsInRoot()
-        val avatar = compose.onNodeWithTag("home-avatar").getBoundsInRoot()
+        val avatar = compose.onNodeWithTag("chat-mascot").getBoundsInRoot()
         val root = compose.onRoot().getBoundsInRoot()
         assertTrue(
             "the composer runs into the gesture bar: input bottom ${input.bottom}, " +
@@ -186,15 +186,14 @@ class InsetsTest {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("input").performTextInput("hello")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("chatBack").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("chatRecent").fetchSemanticsNodes().isNotEmpty()
         }
         Thread.sleep(500)
         shot("52-chat-top")
         val (status, nav) = insets()
-        val back = compose.onNodeWithTag("chatBack").getBoundsInRoot()
+        val back = compose.onNodeWithTag("chatRecent").getBoundsInRoot()
         val input = compose.onNodeWithTag("input").getBoundsInRoot()
         val root = compose.onRoot().getBoundsInRoot()
         assertTrue(
