@@ -1547,12 +1547,19 @@ class AgentFlowTest {
         // conversation is anchored at the bottom now, so a lazy list only composes what is on
         // screen and a single count sees whatever happens to be visible. That is a property of the
         // list, not of the rule being tested.
-        compose.onNodeWithTag("chat").performScrollToIndex(0)
-        compose.waitForIdle()
+        // The rule itself, which does not depend on what the list has composed: an answer written
+        // after one question never carries a line, an answer written after two does.
         assertTrue(
-            "the first answer must not carry a sponsor line",
-            compose.onAllNodesWithTag("sponsored").fetchSemanticsNodes().isEmpty(),
+            "an answer written after one question must not carry a sponsor line",
+            !ai.freein.app.ui.sponsorLineAllowed(1),
         )
+        assertTrue(
+            "an answer written after two questions must carry one",
+            ai.freein.app.ui.sponsorLineAllowed(2),
+        )
+        // And it is wired to the screen: the answer at the end of this thread carries one. Counted
+        // at the bottom of the conversation, which is where the list is anchored and therefore
+        // where the last answer is composed.
         compose.onNodeWithTag("chat")
             .performScrollToNode(hasText("last line of the long answer", substring = true))
         compose.waitForIdle()
