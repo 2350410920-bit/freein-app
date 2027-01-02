@@ -122,6 +122,9 @@ private val IDLE_POOL = MochiBeat.values().filter { it != MochiBeat.Blink && it 
 /** How far the eyes travel at full gaze, in viewbox units. The eye is ~13 units wide. */
 private const val GAZE_RANGE = 2.6f
 
+/** Seconds of crouch before a hop leaves the ground. */
+private const val ANTICIPATION = 0.18f
+
 /** How long a wobble lasts, and how far it swings. */
 private const val WOBBLE_MS = 620f
 private const val WOBBLE_DEGREES = 7f
@@ -733,15 +736,22 @@ private fun beatPose(beat: Beat?, base: MochiPose, t: Float): MochiPose {
             tx += 2.0f * w * sin(2f * PI.toFloat() * 1.9f * t)
         }
         MochiBeat.Hop -> {
-            val u = u01(t, 0.85f)
-            val lift = sin(PI.toFloat() * u)
+            // Gather, rise, land, settle. The crouch is what makes a hop read as a jump rather than
+            // as the drawing being moved up and down: nothing leaves the ground without loading first.
+            val crouch = if (t < ANTICIPATION) pulse(u01(t, ANTICIPATION)) else 0f
+            ty += 3.5f * crouch
+            sy -= 0.08f * crouch
+            sx += 0.05f * crouch
+
+            val lift = if (t < ANTICIPATION) 0f else sin(PI.toFloat() * u01(t - ANTICIPATION, 0.67f))
             ty -= 9f * lift
             sy += 0.06f * lift
             sx -= 0.03f * lift
+
             if (t > 0.68f) {
                 val land = pulse(u01(t - 0.68f, 0.17f))
-                sy -= 0.05f * land
-                sx += 0.03f * land
+                sy -= 0.06f * land
+                sx += 0.04f * land
             }
         }
         MochiBeat.Stretch -> {
