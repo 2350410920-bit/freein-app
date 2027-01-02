@@ -112,6 +112,11 @@ fun ChatScreen(
     // What someone typed survives a rotation: it is the only copy of their words.
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
+    // Which messages have already played their entrance. It lives up here, not inside the bubble,
+    // because a bubble is disposed the moment it scrolls out: remembered inside it, a message would
+    // replay its entrance every time it came back into view. Only ids that arrived while this screen
+    // was open ever enter the set, so history drawn on open never animates.
+    val arrivedIds = remember { mutableSetOf<String>() }
     // The keyboard is the platform's inset, not a guess at its height: adjustResize shrinks the
     // window and the composer is padded by the IME inset, so the pill sits on the keyboard and the
     // thread gets the space that is left. What is left is that the last message has to stay in
@@ -402,6 +407,10 @@ fun ChatScreen(
                 itemsIndexed(shown.asReversed(), key = { _, row -> row.first.id }) { rowIndex, row ->
                     val index = shown.size - 1 - rowIndex
                     val message = row.first
+                    // Every message arrives the same way, his own included: a short rise, a fade
+                    // and a hair of scale, once, on the frame it first exists. It is a graphics
+                    // layer, so the space is taken immediately and nothing else on the page moves.
+                    val enter = arrival(message.id, message.arrived, arrivedIds)
                     // Is this the last bubble of its turn? The door hangs there and nowhere else.
                     val isTurnTail = shownMessages.drop(index + 1)
                         .none { it.turnId == message.turnId && it.role == "assistant" }
@@ -412,6 +421,15 @@ fun ChatScreen(
                         isTurnTail &&
                         adsAllowedAt(index) &&
                         (index != lastAnswerIndex || turnFinished)
+                    Box(
+                        modifier = Modifier.fillMaxWidth().graphicsLayer {
+                            alpha = enter.value
+                            val sc = 0.965f + 0.035f * enter.value
+                            scaleX = sc
+                            scaleY = sc
+                            translationY = (1f - enter.value) * 6.dp.toPx()
+                        },
+                    ) {
                     MessageBubble(
                         message,
                         // The calls this answer came from, shown only if someone opens them.
@@ -430,6 +448,7 @@ fun ChatScreen(
                         onOpenSettings = onOpenSettings,
                         arrived = message.arrived,
                     )
+                    }
                 }
                 // More of this conversation is on the server than has been fetched. The way to it is
                 // a line at the top rather than loading as you scroll: fetching should be something
@@ -504,6 +523,31 @@ private fun DotGrid(modifier: Modifier = Modifier) {
 
 
 
+/**
+ * The entrance for one message: 220 ms of rise, fade and a hair of scale, played once and never
+ * again. A message that was already on screen when the page opened has arrived=false and is drawn
+ * at full size; an id that has played is recorded in arrivedIds, which lives at the screen level, so
+ * scrolling away and back - which throws the bubble away and builds a new one - does not replay it.
+ * No overshoot: the ease ends where it ends, so the bubble does not bounce against the layout.
+ */
+@Composable
+private fun arrival(
+    id: String,
+    arrived: Boolean,
+    arrivedIds: MutableSet<String>,
+): Animatable<Float, androidx.compose.animation.core.AnimationVector1D> {
+    val motion = ai.freein.app.ui.shell.animationsAllowed()
+    val play = arrived && motion && id !in arrivedIds
+    val enter = remember(id) { Animatable(if (play) 0f else 1f) }
+    LaunchedEffect(id) {
+        if (play) {
+            arrivedIds += id
+            enter.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
+        }
+    }
+    return enter
+}
+
 @Composable
 private fun MessageBubble(
     message: UiMessage,
@@ -553,26 +597,10 @@ private fun MessageBubble(
         // the list layout never moves - the bubbles above stay where they are and the composer does
         // not shift. Only an answer that landed while this screen was open animates: history loaded
         // on open, a thread re-render and a recomposition all draw at full size.
-        val motion = ai.freein.app.ui.shell.animationsAllowed()
-        val enter = remember(message.id) {
-            Animatable(if (message.arrived && motion) 0f else 1f)
-        }
-        LaunchedEffect(message.id) {
-            if (message.arrived && motion) {
-                enter.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
-            }
-        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 2.dp)
-                .graphicsLayer {
-                    alpha = enter.value
-                    val scale = 0.965f + 0.035f * enter.value
-                    scaleX = scale
-                    scaleY = scale
-                    translationY = (1f - enter.value) * 6.dp.toPx()
-                },
+                .padding(vertical = 2.dp),
         ) {
             // Nothing is drawn for an answer that has not said anything yet. An empty bubble with
             // three dots in it reads as a stalled screen; the status line below says what is

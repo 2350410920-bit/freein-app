@@ -566,7 +566,14 @@ class ChatViewModel(
         dropTrailingFailedAttempt()
         history.add(ChatMessage(role = "user", content = text))
         _state.update {
-            it.copy(messages = it.messages + UiMessage(role = "user", text = text), running = true, turnFailed = false)
+            it.copy(
+                    // arrived = true: his own message animates in the moment he sends it, the same
+                    // entrance the answer gets when it lands. A message read back from history is
+                    // built without it, so opening a thread does not animate the whole page.
+                    messages = it.messages + UiMessage(role = "user", text = text, arrived = true),
+                    running = true,
+                    turnFailed = false,
+                )
         }
         runJob = viewModelScope.launch { runAgent(current.settings) }
     }
