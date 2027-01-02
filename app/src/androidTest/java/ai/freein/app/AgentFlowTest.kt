@@ -599,8 +599,9 @@ class AgentFlowTest {
         shot("77-delete-done")
 
         compose.onNodeWithTag("delete-done").performClick()
+        // Signing out lands on the login page, not on a code field: Google is the only way in.
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("login-google").fetchSemanticsNodes().isNotEmpty()
         }
         val stored = SettingsStore(ctx).load()
         assertEquals("the session outlived the delete", "", stored.sessionToken)
@@ -1530,7 +1531,7 @@ class AgentFlowTest {
         saveSettings(ctx) {
             copy(
                 invite = "GOODCD", apiKey = "test-key", name = "",
-                sessionToken = "", autoApprove = true, askWrite = false, askShell = false,
+                sessionToken = "fi_s_testtoken", autoApprove = true, askWrite = false, askShell = false,
             )
         }
         val intent = Intent(ctx, MainActivity::class.java)
