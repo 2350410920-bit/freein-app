@@ -48,7 +48,17 @@ class MainActivity : ComponentActivity() {
         // path draws the real composable in the real app and exits immediately, so a device can
         // record or screencap it. Debug builds only, and nothing else in the app can reach it.
         val typingPreview = BuildConfig.DEBUG && intent.getBooleanExtra("typingPreview", false)
+        // The login page's mascot picks a behaviour every few seconds with a random gap, which no
+        // test clock can drive and no single frame can show. This path draws the real screen in the
+        // real app so a device can photograph the sequence. Debug builds only.
+        val loginPreview = BuildConfig.DEBUG && intent.getBooleanExtra("loginPreview", false)
         setContent {
+            if (loginPreview) {
+                FreeinTheme(dark = true) {
+                    ai.freein.app.ui.shell.LoginScreen(busy = false, error = null, onGoogle = {})
+                }
+                return@setContent
+            }
             if (typingPreview) {
                 ai.freein.app.ui.shell.TypingPreview()
                 return@setContent
