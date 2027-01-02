@@ -259,6 +259,9 @@ class AgentFlowTest {
             .getSharedPreferences("freein", Context.MODE_PRIVATE)
             .edit()
             .putString("invite", "TEST-INVITE")
+            // The door is the session now, not the code: a suite that seeds only a code would open
+            // on the login page and every flow test would fail on a screen it was not testing.
+            .putString("sessionToken", "fi_s_testtoken")
             .putBoolean("autoApprove", false)
             .putBoolean("askWrite", true)
             .putBoolean("askShell", true)
@@ -950,6 +953,7 @@ class AgentFlowTest {
             .edit().clear()
             .putString("baseUrl", server.url("/v1").toString())
             .putString("invite", "TEST-INVITE")
+            .putString("sessionToken", "fi_s_testtoken")
             .putString("apiKey", "")
             .commit()
         val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
