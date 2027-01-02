@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.sp
 import ai.freein.app.ui.Allura
 import ai.freein.app.ui.Freein
 import ai.freein.app.ui.Manrope
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import kotlin.math.roundToInt
 
 /** The privacy page the consent sentence points at. One place, so the words and the link cannot drift. */
 const val PRIVACY_URL = "https://freein-ai.pages.dev/privacy.html"
@@ -88,12 +91,23 @@ fun LoginScreen(
 ) {
     val c = Freein.colors
     val uri = LocalUriHandler.current
+    val motion = animationsAllowed()
+    val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val player = rememberMochiPlayer()
+    val scope = rememberCoroutineScope()
+    // The character is drawn on its own layer above the page, at the spot the column reserves for
+    // it. That is what lets it later walk down onto the button and sit on its edge without moving a
+    // single thing in the layout. Both positions are measured in root coordinates, so the delta is
+    // exact whatever padding sits between them.
+    var mascotAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var rootAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
             .statusBarsPadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .onGloballyPositioned { rootAt = it.positionInRoot() },
     ) {
         Column(
             modifier = Modifier
@@ -112,80 +126,14 @@ fun LoginScreen(
             val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
             val player = rememberMochiPlayer()
             val scope = rememberCoroutineScope()
+            // The space the character has always taken, kept exactly as it was: same size, same
+            // place. The character itself is drawn on its own layer over the page (below), so it can
+            // leave this box without the column moving.
             Box(
                 modifier = Modifier
                     .size(132.dp)
-                    .pointerInput(Unit) {
-                        detectTapGestures(onPress = { at ->
-                            // Where the hand lands is where it looks: the offset from the middle of
-                            // the mascot, normalised, eased into a gaze. On a phone there is no
-                            // hover, so the press is the moment the mascot has a target.
-                            val w = size.width.toFloat()
-                            val h = size.height.toFloat()
-                            player.lookAt((at.x - w / 2f) / (w / 2f), (at.y - h / 2f) / (h / 2f), scope)
-                        }) { at ->
-                            val w = size.width.toFloat()
-                            val h = size.height.toFloat()
-                            val cx = w / 2f
-                            // The target is the body itself, not the box around it: a tap on the
-                            // drawn body is a poke, a tap in the empty corner of the box is only
-                            // the hand being noticed. That is Ash's rule, and it is why the hit
-                            // test walks the body path instead of the rectangle.
-                            val onBody = ai.freein.app.ui.shell.mochiHitsBody(at.x, at.y, w, h)
-                            // While it is on the floor a tap means "get up", not "do a trick".
-                            if (!player.wakeIfDown()) {
-                                if (onBody) {
-                                    // Only a poke makes a sound, and only if sound is on right now.
-                                    val egg = player.poke(fromLeft = at.x < cx, scope)
-                                    ai.freein.app.ui.shell.Sounds.play(
-                                        ctx,
-                                        if (egg) ai.freein.app.ui.shell.Sounds.EASTER
-                                        else ai.freein.app.ui.shell.Sounds.POKE,
-                                        ai.freein.app.SettingsStore(ctx).load().soundOn,
-                                    )
-                                } else {
-                                    player.tap(near = true, fromLeft = at.x < cx)
-                                }
-                            }
-                        }
-                    }
-                    .testTag("login-mascot"),
-                contentAlignment = Alignment.Center,
-            ) {
-                MochiPlay(
-                    size = 132.dp,
-                    player = player,
-                    motionEnabled = motion,
-                    forceScene = scene,
-                    signal = when {
-                        error != null -> MochiSignal.Failed
-                        busy -> MochiSignal.Waiting
-                        else -> MochiSignal.Calm
-                    },
-                )
-                // The bubble is placed, not laid out: offset moves it without giving it any space, so
-                // the wordmark, the consent line and the button stay exactly where they were. It sits
-                // above the mascot, in the gap that is already empty.
-                player.bubble?.let { said ->
-                    Box(
-                        modifier = Modifier
-                            .offset(y = (-58).dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(c.bg2)
-                            .border(1.dp, c.line2, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 9.dp, vertical = 5.dp)
-                            .testTag("login-mascot-bubble"),
-                    ) {
-                        Text(
-                            said,
-                            color = c.ink,
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+                    .onGloballyPositioned { mascotAt = it.positionInRoot() },
+            )
 
             Spacer(Modifier.height(22.dp))
             // The wordmark wears the site's heading face: Allura, the script the page's h1 uses
@@ -279,6 +227,89 @@ fun LoginScreen(
             }
             Spacer(Modifier.height(28.dp))
         }
+
+        // The character's own layer. It sits above the page, at the spot the column
+        // reserved, and it only ever takes a tap that lands on the drawn body - the
+        // button underneath keeps every pixel of its own hit area.
+            Box(
+                modifier = Modifier
+                    .offset { androidx.compose.ui.unit.IntOffset(
+                        (mascotAt.x - rootAt.x).roundToInt(),
+                        (mascotAt.y - rootAt.y).roundToInt(),
+                    ) }
+                    .size(132.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onPress = { at ->
+                            // Where the hand lands is where it looks: the offset from the middle of
+                            // the mascot, normalised, eased into a gaze. On a phone there is no
+                            // hover, so the press is the moment the mascot has a target.
+                            val w = size.width.toFloat()
+                            val h = size.height.toFloat()
+                            player.lookAt((at.x - w / 2f) / (w / 2f), (at.y - h / 2f) / (h / 2f), scope)
+                        }) { at ->
+                            val w = size.width.toFloat()
+                            val h = size.height.toFloat()
+                            val cx = w / 2f
+                            // The target is the body itself, not the box around it: a tap on the
+                            // drawn body is a poke, a tap in the empty corner of the box is only
+                            // the hand being noticed. That is Ash's rule, and it is why the hit
+                            // test walks the body path instead of the rectangle.
+                            val onBody = ai.freein.app.ui.shell.mochiHitsBody(at.x, at.y, w, h)
+                            // While it is on the floor a tap means "get up", not "do a trick".
+                            if (!player.wakeIfDown()) {
+                                if (onBody) {
+                                    // Only a poke makes a sound, and only if sound is on right now.
+                                    val egg = player.poke(fromLeft = at.x < cx, scope)
+                                    ai.freein.app.ui.shell.Sounds.play(
+                                        ctx,
+                                        if (egg) ai.freein.app.ui.shell.Sounds.EASTER
+                                        else ai.freein.app.ui.shell.Sounds.POKE,
+                                        ai.freein.app.SettingsStore(ctx).load().soundOn,
+                                    )
+                                } else {
+                                    player.tap(near = true, fromLeft = at.x < cx)
+                                }
+                            }
+                        }
+                    }
+                    .testTag("login-mascot"),
+                contentAlignment = Alignment.Center,
+            ) {
+                MochiPlay(
+                    size = 132.dp,
+                    player = player,
+                    motionEnabled = motion,
+                    forceScene = scene,
+                    signal = when {
+                        error != null -> MochiSignal.Failed
+                        busy -> MochiSignal.Waiting
+                        else -> MochiSignal.Calm
+                    },
+                )
+                // The bubble is placed, not laid out: offset moves it without giving it any space, so
+                // the wordmark, the consent line and the button stay exactly where they were. It sits
+                // above the mascot, in the gap that is already empty.
+                player.bubble?.let { said ->
+                    Box(
+                        modifier = Modifier
+                            .offset(y = (-58).dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(c.bg2)
+                            .border(1.dp, c.line2, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                            .testTag("login-mascot-bubble"),
+                    ) {
+                        Text(
+                            said,
+                            color = c.ink,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
     }
 }
 
