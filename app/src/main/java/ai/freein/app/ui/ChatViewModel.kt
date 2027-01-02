@@ -606,6 +606,10 @@ class ChatViewModel(
         // the same failure silently.
         var lastFailure: String? = null
         var finished = false
+        // Whether any prose arrived at all. A turn that finishes with nothing is not a finished
+        // answer: the person is left looking at their own question, and saying nothing about it is
+        // the one thing worse than an error line.
+        var answered = false
         var step = 0
         try {
             while (step < MAX_STEPS) {
@@ -618,6 +622,7 @@ class ChatViewModel(
                 streamTurnWithRetry(settings, assistantId, buffer, calls, turnId)
 
                 val answer = buffer.toString()
+                if (answer.isNotBlank()) answered = true
                 if (answer.isBlank() && calls.isNotEmpty()) {
                     // a turn that only calls tools leaves no prose behind: drop its empty bubble
                     _state.update { s -> s.copy(messages = s.messages.filterNot { it.id == assistantId }) }
@@ -690,6 +695,18 @@ class ChatViewModel(
                     }
                     // The turn does not end here. Only the model finishing, or something it cannot
                     // act on at all, ends a turn; a tool that failed is something to work around.
+                }
+            }
+            if (finished && !answered) {
+                _state.update {
+                    it.copy(
+                        messages = it.messages + UiMessage(
+                            role = "error",
+                            text = "freein returned no answer for that. Try again, or pick another model.",
+                            error = true,
+                        ),
+                        turnFailed = true,
+                    )
                 }
             }
             if (!finished && step >= MAX_STEPS) {

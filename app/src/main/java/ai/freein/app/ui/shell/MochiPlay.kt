@@ -100,6 +100,13 @@ private class TouchBeat(val beat: MochiTouch) : Beat {
 enum class MochiStage { Idle, Greet, WalkHop, Fall, Struggle, Down, GetUp }
 
 /**
+ * What the page is doing, as the mascot sees it. The character reacts to these rather than to a
+ * clock: a sign-in that is waiting and one that failed are two different things, and a mascot that
+ * answers them the same way is furniture.
+ */
+enum class MochiSignal { Calm, Waiting, Failed }
+
+/**
  * What it says while it is on the floor. Ash asked for "help me q~q" and it stays, but a character
  * that says the same sentence every time stops being alive by the third fall. None of these ask the
  * person to do anything: this is a login screen, not a support chat.
@@ -114,6 +121,10 @@ private val IDLE_POOL = MochiBeat.values().filter { it != MochiBeat.Blink && it 
 
 /** How far the eyes travel at full gaze, in viewbox units. The eye is ~13 units wide. */
 private const val GAZE_RANGE = 2.6f
+
+/** How long a wobble lasts, and how far it swings. */
+private const val WOBBLE_MS = 620f
+private const val WOBBLE_DEGREES = 7f
 
 /** Degrees of head tilt at a full sideways glance. Small on purpose: this is a look, not a swoon. */
 private const val GAZE_TILT_DEGREES = 3.5f
@@ -158,6 +169,40 @@ class MochiPlayer internal constructor() {
     /** How far over it has gone, in degrees, and how far down, in viewbox units. */
     internal val fallRot = mutableFloatStateOf(0f)
     internal val fallTY = mutableFloatStateOf(0f)
+
+    /** How far the body is wobbling, in degrees. Damped to zero; it never becomes a fall. */
+    internal val wobbleDeg = mutableFloatStateOf(0f)
+
+    /** The last line it said, so it never says the same thing twice in a row. */
+    private var lastLine: String? = null
+
+    /** Pick a line that is not the one it just said. */
+    internal fun pickLine(pool: List<String>): String {
+        var line = pool[random.nextInt(pool.size)]
+        if (line == lastLine && pool.size > 1) {
+            line = pool[(pool.indexOf(line) + 1 + random.nextInt(pool.size - 1)) % pool.size]
+        }
+        lastLine = line
+        return line
+    }
+
+    /**
+     * A soft wobble for something that went wrong: three quick swings that die away. Not a fall -
+     * a fall is a joke the character tells, and a failure is not the moment for it.
+     */
+    internal fun wobble(scope: CoroutineScope) {
+        if (!motionEnabled) return
+        scope.launch {
+            val start = System.nanoTime()
+            while (true) {
+                val u = ((System.nanoTime() - start) / 1_000_000f / WOBBLE_MS).coerceIn(0f, 1f)
+                wobbleDeg.floatValue = WOBBLE_DEGREES * sin(u * PI.toFloat() * 3f) * (1f - u)
+                if (u >= 1f) break
+                withFrameNanos { }
+            }
+            wobbleDeg.floatValue = 0f
+        }
+    }
 
     /** A tap while it is down ends the scene early. */
     private val wakeup = Channel<Unit>(Channel.CONFLATED)
@@ -337,7 +382,7 @@ class MochiPlayer internal constructor() {
         stageJob = scope.launch {
             stage = MochiStage.Greet
             request(TouchBeat(MochiTouch.TapHappy))
-            bubble = GREET_LINES[random.nextInt(GREET_LINES.size)]
+            bubble = pickLine(GREET_LINES)
             delay(1_500L)
             bubble = null
             stage = MochiStage.Idle
@@ -364,7 +409,7 @@ class MochiPlayer internal constructor() {
             ease(FALL_ANGLE + 2f, FALL_ANGLE, 160f) { setFall(it) }
             stage = MochiStage.Down
             face = MochiState.Dozing
-            bubble = DOWN_LINES[random.nextInt(DOWN_LINES.size)]
+            bubble = pickLine(DOWN_LINES)
             // Either the tap arrives, or the wait runs out. Whichever comes first.
             withTimeoutOrNull(nextDownMillis()) { wakeup.receive() }
             bubble = null
@@ -478,6 +523,8 @@ fun MochiPlay(
      * every real build.
      */
     forceScene: String? = null,
+    /** What the page is doing. The mascot answers this, not a timer. */
+    signal: MochiSignal = MochiSignal.Calm,
 ) {
     player.motionEnabled = motionEnabled
     val clock = player.clock
@@ -504,6 +551,24 @@ fun MochiPlay(
         }
         // The character's own clock: hops, a greeting, and - rarely - a fall. Each one is a short
         // scene that ends itself; none of them is a frame loop, so an idle screen costs nothing.
+        // The page's own state: a sign-in that is waiting gets a look toward the button, one that
+        // failed gets a wobble. This is what makes it read as reacting rather than looping.
+        launch {
+            when (signal) {
+                MochiSignal.Waiting -> {
+                    player.face = MochiState.Thinking
+                    player.lookAt(0.12f, 0.85f, driver)
+                }
+                MochiSignal.Failed -> player.wobble(driver)
+                MochiSignal.Calm -> Unit
+            }
+        }
+        // A first visit is the page opening: one greeting, shortly after, so the first thing a new
+        // person sees is the character saying hello rather than a face waiting.
+        launch {
+            delay(2_200L)
+            if (signal == MochiSignal.Calm) player.greet(driver)
+        }
         if (forceScene != null) {
             launch {
                 delay(1_200L)
@@ -593,7 +658,7 @@ fun MochiPlay(
                 // whole difference between a face that turns its eyes and one that turns its head to
                 // look at you.
                 rot = posed.rot + player.fallRot.floatValue +
-                    player.gazeX.floatValue * GAZE_TILT_DEGREES,
+                    player.gazeX.floatValue * GAZE_TILT_DEGREES + player.wobbleDeg.floatValue,
                 ty = posed.ty + player.fallTY.floatValue,
             ),
             showOutline = false,
