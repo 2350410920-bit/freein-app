@@ -238,6 +238,27 @@ class MochiPlayer internal constructor() {
     internal val fallRot = mutableFloatStateOf(0f)
     internal val fallTY = mutableFloatStateOf(0f)
 
+    /**
+     * How far the character has walked down to the button, 0 at its own place on the page and 1
+     * standing on the button's top edge. The page owns where those two are; this is only the
+     * fraction, so the drawing does not need to know the layout.
+     */
+    internal val walkToButton = mutableFloatStateOf(0f)
+
+    /** Walk down onto the button, or back up. A scene, not a loop. */
+    internal fun walkOntoButton(scope: CoroutineScope, to: Float = 1f) {
+        scope.launch {
+            val from = walkToButton.floatValue
+            val start = System.nanoTime()
+            while (true) {
+                val u = ((System.nanoTime() - start) / 1_000_000f / 1_600f).coerceIn(0f, 1f)
+                walkToButton.floatValue = from + (to - from) * easeInOut(u)
+                if (u >= 1f) break
+                withFrameNanos { }
+            }
+        }
+    }
+
     /** How far the body is wobbling, in degrees. Damped to zero; it never becomes a fall. */
     internal val wobbleDeg = mutableFloatStateOf(0f)
 
@@ -737,6 +758,8 @@ fun MochiPlay(
                             delay(220L)
                         }
                     }
+                    // Down onto the button: the layer is the page's, this is only the fraction.
+                    "tobutton" -> player.walkOntoButton(driver)
                     "quarter" -> player.turnTo(1, driver)
                     "side" -> player.turnTo(2, driver)
                     "back" -> player.turnTo(3, driver)

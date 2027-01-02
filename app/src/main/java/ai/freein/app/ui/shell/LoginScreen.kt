@@ -101,6 +101,8 @@ fun LoginScreen(
     // exact whatever padding sits between them.
     var mascotAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var rootAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    // Where the button's top edge is. The character stands on it, so the layer needs to know.
+    var buttonAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -160,6 +162,7 @@ fun LoginScreen(
             Spacer(Modifier.weight(1f))
 
             GoogleButton(
+                modifier = Modifier.onGloballyPositioned { buttonAt = it.positionInRoot() },
                 busy = busy,
                 onClick = {
                     if (motion) {
@@ -233,10 +236,18 @@ fun LoginScreen(
         // button underneath keeps every pixel of its own hit area.
             Box(
                 modifier = Modifier
-                    .offset { androidx.compose.ui.unit.IntOffset(
-                        (mascotAt.x - rootAt.x).roundToInt(),
-                        (mascotAt.y - rootAt.y).roundToInt(),
-                    ) }
+                    .offset {
+                        val boxPx = 132.dp.toPx()
+                        // The body's own base is 92/96 of the way down its box (the art's viewbox),
+                        // so standing on the button means putting that line on the button's top
+                        // edge - measured from the layout, not nudged until it looked right.
+                        val standing = buttonAt.y - rootAt.y - boxPx * (92f / 96f)
+                        val rest = mascotAt.y - rootAt.y
+                        androidx.compose.ui.unit.IntOffset(
+                            (mascotAt.x - rootAt.x).roundToInt(),
+                            (rest + (standing - rest) * player.walkToButton.floatValue).roundToInt(),
+                        )
+                    }
                     .size(132.dp)
                     .pointerInput(Unit) {
                         detectTapGestures(onPress = { at ->
@@ -319,10 +330,14 @@ fun LoginScreen(
  * one option among several.
  */
 @Composable
-private fun GoogleButton(busy: Boolean, onClick: () -> Unit) {
+private fun GoogleButton(
+    modifier: Modifier = Modifier,
+    busy: Boolean,
+    onClick: () -> Unit,
+) {
     val c = Freein.colors
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(54.dp)
             .clip(RoundedCornerShape(27.dp))
