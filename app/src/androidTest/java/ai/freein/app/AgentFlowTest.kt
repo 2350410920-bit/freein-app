@@ -721,12 +721,15 @@ class AgentFlowTest {
         }
     }
 
-    /** The invite code is the door: a wrong code stops at the door, a good one opens it. */
+    /**
+     * The way in is Google, and nothing else. Two things are asserted rather than described: there
+     * is no code field on the screen, and the consent sentence sits ABOVE the button - a sentence
+     * under the button is one a person can press past without reading, which is the thing Ash
+     * ruled out.
+     */
     @Test
-    fun inviteGate() {
+    fun theLoginPageIsGoogleAndTheConsentIsAboveTheButton() {
         scenario.close()
-        // The gate checks the code against the endpoint the app has saved, so the saved
-        // endpoint has to be the mock. The intent extras only reach the view model.
         ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("freein", Context.MODE_PRIVATE)
             .edit().clear()
@@ -739,36 +742,54 @@ class AgentFlowTest {
         scenario = relaunch(intent)
 
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("login-google").fetchSemanticsNodes().isNotEmpty()
         }
-        shot("9-invite-wrong")
-        // A phone set to Thai opens a Thai keyboard for this field. What it produces must not reach
-        // the code: the field takes A-Z and 0-9 only, and upper-cases what it is given.
-        compose.onNodeWithTag("invite-code").performTextInput("\u0e01\u0e02\u0e03")
-        compose.onNodeWithTag("invite-code").assertTextEquals("")
-        compose.onNodeWithTag("invite-code").performTextInput("wrong1")
-        compose.onNodeWithTag("invite-code").assertTextEquals("WRONG1")
-        // With the keyboard open the button has to be on screen and tappable: the field used to grow
-        // past the keyboard and take Continue with it, which is why the old test had to send the code
-        // from the IME action instead of tapping the button.
-        compose.onNodeWithTag("invite-submit").assertIsDisplayed()
-        compose.onNodeWithTag("invite-submit").performClick()
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag("invite-error").assertTextContains("not one of ours", substring = true)
-        shot("10-invite-rejected")
+        assertTrue(
+            "the login page still offers a code field",
+            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "the mascot is not on the login page",
+            compose.onAllNodesWithTag("login-mascot").fetchSemanticsNodes().isNotEmpty(),
+        )
+        // The sentence, in his words, and the three things that must survive any shorter variant.
+        val consent = compose.onNodeWithTag("login-consent")
+        consent.assertTextContains("keeps your prompts and answers", substring = true)
+        consent.assertTextContains("may use them to train models", substring = true)
+        consent.assertTextContains("read the privacy page", substring = true)
+        // Above the button, by geometry rather than by order in the file.
+        val consentBottom = consent.getBoundsInRoot().bottom
+        val buttonTop = compose.onNodeWithTag("login-google").getBoundsInRoot().top
+        assertTrue(
+            "the consent sits below the button (consent bottom $consentBottom, button top $buttonTop)",
+            consentBottom <= buttonTop,
+        )
+        shot("9-login")
+    }
 
-        compose.onNodeWithTag("invite-code").performTextClearance()
-        compose.onNodeWithTag("invite-code").performTextInput("goodcd")
-        compose.onNodeWithTag("invite-code").assertTextEquals("GOODCD")
-        compose.onNodeWithTag("invite-submit").performClick()
-        Thread.sleep(2_500)
-        shot("11a-after-good-code")
+    /**
+     * The door is the session, not the code: a phone that already holds a session token opens
+     * straight into the app, which is what keeps a person who signed in with Google from meeting
+     * the login page again on every launch.
+     */
+    @Test
+    fun aStoredSessionOpensTheAppWithoutTheLoginPage() {
+        saveSettings(ApplicationProvider.getApplicationContext()) {
+            copy(invite = "", apiKey = "", sessionToken = "fi_s_testtoken", name = "Ash")
+        }
+        scenario.close()
+        scenario = relaunch(
+            Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString()),
+        )
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
-        shot("11-invite-accepted")
+        assertTrue(
+            "a stored session still shows the login page",
+            compose.onAllNodesWithTag("login-google").fetchSemanticsNodes().isEmpty(),
+        )
+        shot("9b-session-opens-app")
     }
 
     @After
