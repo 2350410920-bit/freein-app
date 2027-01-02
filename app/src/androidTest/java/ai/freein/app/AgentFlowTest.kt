@@ -1511,7 +1511,13 @@ class AgentFlowTest {
             compose.onNodeWithTag("input").performTextInput(question)
             compose.hideKeyboard()
             compose.onNodeWithTag("send").performClick()
-            compose.waitUntil(30_000) { scrollToText(expect) }
+            // If the answer does not arrive, the frame has to show what did, or the next run is a
+            // guess again.
+            val arrived = runCatching { compose.waitUntil(30_000) { scrollToText(expect) } }.isSuccess
+            if (!arrived) {
+                shot("$frame-failed")
+                assertTrue("no answer for \"$question\"", false)
+            }
             // The bubble settles as the answer streams in; measure the finished one.
             compose.waitForIdle()
             Thread.sleep(600)
