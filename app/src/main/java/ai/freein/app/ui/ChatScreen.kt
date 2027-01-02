@@ -126,24 +126,13 @@ fun ChatScreen(
     // The message that was at the top of the screen when older messages were asked for. Loading a
     // page above it must not move the conversation out from under the person reading it, so once
     // the page is in, the list is put back on that message.
-    var olderAnchor by remember { mutableStateOf<String?>(null) }
     // The list of threads, opened from the header: it jumps the conversation to one thread rather
     // than opening a second screen.
     var recentOpen by remember { mutableStateOf(false) }
 
-    // After an older page lands, put the list back on the message that was at the top. This runs
-    // only when a load was asked for, so ordinary streaming never moves the scroll.
-    LaunchedEffect(state.messages.size, olderAnchor) {
-        val id = olderAnchor ?: return@LaunchedEffect
-        val index = state.messages.indexOfFirst { it.id == id }
-        if (index >= 0) {
-            // Reverse layout: the message at conversation index i sits at reversed index size-1-i.
-            val shownCount = state.messages.size
-            listState.scrollToItem((shownCount - 1 - index).coerceAtLeast(0))
-            olderAnchor = null
-        }
-    }
-
+    // An older page needs no scroll correction: the list is laid out from the bottom, so the items
+    // already on screen keep their positions when older ones are added above them. The scroll that
+    // used to put the person back is what moved them, once the list grew upward.
     // Keyed on the last message, not on the count: fetching older messages at the top must not
     // throw the person back to the bottom of a conversation they were reading upwards.
     LaunchedEffect(state.messages.lastOrNull()?.id, state.activity.size, state.messages.lastOrNull()?.text) {
@@ -448,12 +437,7 @@ fun ChatScreen(
                     item(key = "older") {
                         Box(
                             Modifier.fillMaxWidth().height(44.dp).testTag("load-older")
-                                .clickable {
-                                    val offset = if (state.olderAvailable) 1 else 0
-                                    val top = (listState.firstVisibleItemIndex - offset).coerceAtLeast(0)
-                                    olderAnchor = state.messages.getOrNull(top)?.id
-                                    vm.loadOlder()
-                                },
+                                .clickable { vm.loadOlder() },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text("Earlier messages", color = D.ink3, fontSize = D.tLabel)

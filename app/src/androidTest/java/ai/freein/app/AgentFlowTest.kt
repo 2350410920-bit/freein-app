@@ -1515,7 +1515,9 @@ class AgentFlowTest {
             compose.waitForIdle()
             Thread.sleep(600)
             // The bubble's own bounds, measured on the screen rather than guessed from the layout.
-            val bounds = compose.onAllNodesWithTag("answer").onLast().getBoundsInRoot()
+            // The conversation is laid out from the bottom, so the answer that just arrived is the
+            // first node in the list, not the last.
+            val bounds = compose.onAllNodesWithTag("answer").onFirst().getBoundsInRoot()
             val width = (bounds.right - bounds.left).value
             shot(frame)
             return width
