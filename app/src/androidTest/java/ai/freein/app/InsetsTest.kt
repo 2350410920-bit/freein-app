@@ -138,18 +138,18 @@ class InsetsTest {
     }
 
     @Test
-    fun theInviteButtonClearsTheGestureBar() {
+    fun theLoginButtonClearsTheGestureBar() {
         launch(invite = "")
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-submit").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("login-google").fetchSemanticsNodes().isNotEmpty()
         }
         Thread.sleep(500)
-        shot("50-invite-bottom")
+        shot("50-login-bottom")
         val (_, nav) = insets()
-        val button = compose.onNodeWithTag("invite-submit").getBoundsInRoot()
+        val button = compose.onNodeWithTag("login-google").getBoundsInRoot()
         val root = compose.onRoot().getBoundsInRoot()
         assertTrue(
-            "the Continue button runs into the gesture bar: button bottom ${button.bottom}, " +
+            "the Continue with Google button runs into the gesture bar: button bottom ${button.bottom}, " +
                 "root bottom ${root.bottom}, navigation inset $nav",
             button.bottom <= root.bottom - nav,
         )
