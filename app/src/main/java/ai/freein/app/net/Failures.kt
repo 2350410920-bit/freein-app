@@ -16,6 +16,10 @@ import javax.net.ssl.SSLException
  *
  * An HTTP refusal is not this: those carry the endpoint's own message (HTTP 4xx/5xx with a JSON
  * body) and are passed through unchanged by the callers.
+ *
+ * English only. The endpoint's sentence is shown when it is printable ASCII; a sentence in any
+ * other script falls back to the English line for its status, because the UI is English
+ * everywhere and a Thai error on a red bubble is a defect, not a preference.
  */
 object Failures {
 
@@ -39,7 +43,7 @@ object Failures {
             }
             code == 429 -> "freein is taking too many requests from this phone. Try again in a minute."
             code in 500..599 -> "freein had a problem on its side, so nothing was sent. Try again."
-            said.isNotBlank() && !said.startsWith("{") -> said
+            said.isNotBlank() && !said.startsWith("{") && said.all { it.code in 32..126 } -> said
             else -> "freein refused this request (HTTP $code). Try again."
         }
     }
@@ -67,6 +71,7 @@ object Failures {
         is SocketTimeoutException -> TIMEOUT
         is SSLException -> "The connection to freein was not secure, so nothing was sent. Try again."
         is SocketException -> OFFLINE
-        else -> e.message ?: e.toString()
+        else -> e.message?.takeIf { it.isNotBlank() && it.all { c -> c.code in 32..126 } }
+            ?: "Something went wrong on this phone, so nothing was sent. Try again."
     }
 }
