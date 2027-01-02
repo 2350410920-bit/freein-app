@@ -257,8 +257,8 @@ class MochiPlayer internal constructor() {
     private var wantY = 0f
     private var gazeJob: Job? = null
 
-    /** Radians of travel per second the eyes can manage: a look, not a snap. */
-    private val gazeEaseMs = 190L
+    /** How long a look somebody asked for takes: a look, not a snap. */
+    private val gazeEaseMs = 190f
 
     /**
      * Look towards [dx], [dy]. [fast] is the difference between a glance and an eye movement: an
