@@ -72,6 +72,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,7 +83,7 @@ fun ChatScreen(
     vm: ChatViewModel,
     dark: Boolean = true,
     onToggleTheme: () -> Unit = {},
-    onBack: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
     // An error in the conversation is felt as well as read: one short buzz, the platform's own
@@ -100,6 +103,9 @@ fun ChatScreen(
     // page above it must not move the conversation out from under the person reading it, so once
     // the page is in, the list is put back on that message.
     var olderAnchor by remember { mutableStateOf<String?>(null) }
+    // The list of threads, opened from the header: it jumps the conversation to one thread rather
+    // than opening a second screen.
+    var recentOpen by remember { mutableStateOf(false) }
 
     // After an older page lands, put the list back on the message that was at the top. This runs
     // only when a load was asked for, so ordinary streaming never moves the scroll.
@@ -120,6 +126,37 @@ fun ChatScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Freein.colors.bg)) {
+        // Which thread the conversation is narrowed to. A filter, so it says so and offers the way
+        // back, rather than looking like a different place.
+        val filter = state.filter
+        if (filter != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 64.dp)
+                    .testTag("filter-row"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    filter.title.ifBlank { "This thread" },
+                    color = D.ink,
+                    fontSize = D.tLabel,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "All chats",
+                    color = D.ink2,
+                    fontSize = D.tLabel,
+                    modifier = Modifier
+                        .clickable { vm.filterThread(null) }
+                        .padding(start = 12.dp)
+                        .testTag("filter-all"),
+                )
+            }
+        }
         Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -133,7 +170,7 @@ fun ChatScreen(
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ai.freein.app.ui.shell.FloatButton(onClick = onBack, tag = "chatBack") {
+                ai.freein.app.ui.shell.FloatButton(onClick = { recentOpen = true }, tag = "chatRecent") {
                     ai.freein.app.ui.shell.ChevronLeft(D.ink, size = 18.dp, stroke = 1.8.dp)
                 }
                 Spacer(Modifier.weight(1f))
@@ -256,7 +293,15 @@ fun ChatScreen(
                 // The house line marks a completed answer, not "the last thing on screen": an
                 // error, a stopped turn, a tool failure and a half-streamed answer are not answers,
                 // and a sponsor line under a failure reads as if the ad caused it.
-                val lastAnswerIndex = state.messages.indexOfLast { it.role == "assistant" }
+                // One conversation. Unfiltered, that is every thread's messages in the order they
+                // were said; a thread is a filter over the same list, not a different room.
+                val shown: List<Pair<UiMessage, String>> = if (state.filter == null) {
+                    state.merged.map { it.message to it.threadId }
+                } else {
+                    state.messages.map { it to "" }
+                }
+                val shownMessages = shown.map { it.first }
+                val lastAnswerIndex = shownMessages.indexOfLast { it.role == "assistant" }
                 val turnFinished = !state.running && !state.waiting && !state.turnFailed
                 // A sponsor line is one per finished turn at most, and none at all in a short
                 // conversation: two questions is the floor. Before this it was drawn under every
@@ -267,7 +312,7 @@ fun ChatScreen(
                 // first answer as well, which is more advertising than the person has earned and
                 // not what the floor was for.
                 fun adsAllowedAt(index: Int): Boolean =
-                    sponsorLineAllowed(state.messages.take(index + 1).count { it.role == "user" })
+                    sponsorLineAllowed(shownMessages.take(index + 1).count { it.role == "user" })
                 // More of this conversation is on the server than has been fetched. The way to it is
                 // a line at the top rather than loading as you scroll: fetching should be something
                 // the person asks for, not something that happens to them while they read.
@@ -287,9 +332,10 @@ fun ChatScreen(
                         }
                     }
                 }
-                itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
+                itemsIndexed(shown, key = { _, row -> row.first.id }) { index, row ->
+                    val message = row.first
                     // Is this the last bubble of its turn? The door hangs there and nowhere else.
-                    val isTurnTail = state.messages.drop(index + 1)
+                    val isTurnTail = shownMessages.drop(index + 1)
                         .none { it.turnId == message.turnId && it.role == "assistant" }
                     val finishedAnswer = message.role == "assistant" &&
                         !message.error &&
@@ -309,8 +355,10 @@ fun ChatScreen(
                         sponsored = finishedAnswer,
                         // Only the answer that is still arriving is drawn as it grows; everything
                         // above it is finished text and formats normally.
-                        streaming = state.running && index == lastAnswerIndex,
-                        live = state.running && index == lastAnswerIndex,
+                        streaming = state.running && index == lastAnswerIndex &&
+                            message.id == state.messages.lastOrNull { it.role == "assistant" }?.id,
+                        live = state.running && index == lastAnswerIndex &&
+                            message.id == state.messages.lastOrNull { it.role == "assistant" }?.id,
                         onOpenSettings = { showSettings = true },
                     )
                 }
@@ -331,6 +379,23 @@ fun ChatScreen(
             }
         }
     }
+    }
+
+    // Recent, opened from the header: it jumps the conversation to a thread instead of opening a
+    // different screen, and starting a new one is the plus's job, not the sheet's.
+    if (recentOpen) {
+        ai.freein.app.ui.shell.RecentChatsSheet(
+            threads = state.recent,
+            onPick = { id ->
+                recentOpen = false
+                vm.filterThread(id)
+            },
+            onStart = {
+                recentOpen = false
+                vm.newChat()
+            },
+            onDismiss = { recentOpen = false },
+        )
     }
 
     state.approval?.let { approval ->
@@ -424,7 +489,10 @@ private fun MessageBubble(
             // happening, so that is the only thing on the page until the first word arrives.
             val text = message.text
             if (text.isBlank() && !message.error) {
-                // draw nothing
+                // The turn is running and has not said anything yet: three dots, in the bubble's
+                // own place and at the bubble's own edge, so the first word lands where they were
+                // instead of pushing the layout down.
+                if (live) TypingDots()
             } else if (message.error) {
                 Text(
                     text = text,
@@ -451,13 +519,9 @@ private fun MessageBubble(
                     }
                 }
             }
-            // While the turn is running there is one status line where the door will be, and it
-            // says what the agent is doing right now: thinking when nothing is running yet, the
-            // model's own heading for a step it is executing, and a terminal mark when that step
-            // is a command. When the turn ends the line becomes the door.
-            if (live) {
-                LiveStatus(activity)
-            } else if (activity.isNotEmpty()) {
+            // The dots above are the only thing the app says while a turn runs: no "thinking",
+            // no step line. When the turn ends the door takes the place under the answer.
+            if (!live && activity.isNotEmpty()) {
                 TurnActivity(activity)
             }
             if (sponsored) {
@@ -598,71 +662,83 @@ private fun CodeCard(code: String) {
  * app's own title is the fallback, never an override.
  */
 /**
- * What the agent is doing right now, in one line, while the turn runs.
+ * The three dots that stand in for a turn which has not said anything yet.
  *
- * Three states, and each is derived from something the app actually knows rather than guessed:
- * nothing running yet means the model is thinking; a step that is executing and is not a command
- * says "working"; a command says what it is doing with a terminal mark and the model's own heading.
- * The wording of a step is never hardcoded per tool - it is the line the model wrote.
+ * One indicator and no words: it should read as someone typing on the other side, not as a status
+ * line about the app. Three cases still have to look deliberate rather than broken - a phone whose
+ * animations are switched off, an app in the background, and any failure to animate - so all three
+ * of them draw the same three dots at rest instead of an empty bubble.
  */
 @Composable
-private fun LiveStatus(activity: List<ActivityItem>) {
-    val running = activity.lastOrNull { it.pending }
+private fun TypingDots() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // A phone with animations switched off gets dots that sit still, and so does an app that is not
+    // in front: a pulse nobody is looking at is only a battery cost.
+    val scale = remember(context) {
+        try {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            )
+        } catch (e: Throwable) {
+            1f
+        }
+    }
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    var inFront by remember(owner) {
+        mutableStateOf(owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, _ ->
+            inFront = owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    val animate = scale > 0f && inFront
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("turn-live"),
+        modifier = Modifier
+            .padding(top = 2.dp)
+            .widthIn(max = 320.dp)
+            .background(D.surface, RoundedCornerShape(20.dp))
+            .padding(horizontal = 16.dp, vertical = 15.dp)
+            .testTag("typing"),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        when {
-            running == null -> Text(
-                "thinking",
-                fontSize = 12.sp,
-                color = D.ink3,
-                fontFamily = PlexMono,
-            )
-            running.tool == "run_shell" -> {
-                TerminalMark(D.ink3)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    running.label.ifBlank { running.title },
-                    fontSize = 12.sp,
-                    color = D.ink2,
-                    fontFamily = Manrope,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-            }
-            else -> {
-                Text("working", fontSize = 12.sp, color = D.ink3, fontFamily = PlexMono)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    running.label.ifBlank { running.title },
-                    fontSize = 12.sp,
-                    color = D.ink3,
-                    fontFamily = Manrope,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-            }
-        }
+        for (i in 0 until 3) TypingDot(index = i, animate = animate, scale = scale)
     }
 }
 
-/** A terminal, drawn: a rounded outline with the prompt and the cursor line inside it. */
 @Composable
-private fun TerminalMark(color: Color) {
-    Canvas(Modifier.size(13.dp)) {
-        val w = size.width
-        val h = size.height
-        val stroke = 1.3.dp.toPx()
-        drawRoundRect(
-            color = color,
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(stroke),
+private fun TypingDot(index: Int, animate: Boolean, scale: Float) {
+    // Each dot runs the same pulse, started a beat after the one before it, so the eye reads a
+    // wave across the three rather than a blink.
+    val alpha = if (animate) {
+        val beat = (520 * scale).toInt().coerceIn(120, 4_000)
+        val transition = rememberInfiniteTransition(label = "typing")
+        val a by transition.animateFloat(
+            initialValue = 0.28f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = beat, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+                initialStartOffset = StartOffset(index * (beat / 3)),
+            ),
+            label = "typing-dot",
         )
-        drawLine(color, Offset(w * 0.26f, h * 0.38f), Offset(w * 0.40f, h * 0.50f), stroke)
-        drawLine(color, Offset(w * 0.40f, h * 0.50f), Offset(w * 0.26f, h * 0.62f), stroke)
-        drawLine(color, Offset(w * 0.52f, h * 0.66f), Offset(w * 0.72f, h * 0.66f), stroke)
+        a
+    } else {
+        // At rest the three dots are the same weight, evenly spaced: a deliberate ellipsis.
+        0.55f
     }
+    Box(
+        modifier = Modifier
+            .size(7.dp)
+            .clip(CircleShape)
+            .background(D.ink3.copy(alpha = alpha)),
+    )
 }
 
 /**

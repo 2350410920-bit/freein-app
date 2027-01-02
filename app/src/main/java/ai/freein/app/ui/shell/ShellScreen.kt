@@ -40,7 +40,9 @@ fun ShellScreen(
     onToggleTheme: () -> Unit,
     onSignOut: () -> Unit,
 ) {
-    var surface by rememberSaveable { mutableStateOf("home") }
+    // There is no home page any more: the app opens in the one conversation that holds every
+    // thread. Settings is the only other surface.
+    var surface by rememberSaveable { mutableStateOf("chat") }
     // Google sign-in lives here rather than in the settings screen because the claim is a suspend
     // call that changes the app's own settings, and the person has to see the outcome on the row
     // they pressed - including which reason a refusal gave.
@@ -50,8 +52,12 @@ fun ShellScreen(
     var googleError by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     // Chat and Settings are surfaces of this screen, not activities, so without this a system back
     // press closed the app from the middle of a conversation.
-    BackHandler(enabled = surface != "home") { surface = "home" }
     val state by vm.state.collectAsState()
+    // Back is the way out of a filter before it is the way out of anything else: a person who
+    // narrowed the conversation to one thread expects back to widen it again.
+    BackHandler(enabled = surface != "chat" || state.filter != null) {
+        if (surface != "chat") surface = "chat" else vm.filterThread(null)
+    }
     // The name comes from the settings the view model holds, not from the copy this screen was
     // built with: a display name saved in Settings has to show up here without a restart, and the
     // value passed in is only the one the app started with.
@@ -72,7 +78,7 @@ fun ShellScreen(
                 vm,
                 dark = dark,
                 onToggleTheme = onToggleTheme,
-                onBack = { surface = "home" },
+                onOpenSettings = { surface = "settings" },
             )
             "settings" -> SettingsScreen(
                 userName = shownName,
@@ -155,25 +161,7 @@ fun ShellScreen(
                 onName = { n -> vm.updateSettings(state.settings.copy(name = n)) },
                 onToggleTheme = onToggleTheme,
                 onSignOut = onSignOut,
-                onBack = { surface = "home" },
-            )
-            else -> HomeScreen(
-                userName = shownName,
-                onSend = { text ->
-                    val busy = state.running
-                    if (!busy) vm.send(text)
-                    // Either way the person ends up looking at the conversation: if a turn is
-                    // already running, the answer they are waiting for is here, and their words
-                    // are still in the composer for when it finishes.
-                    surface = "chat"
-                    !busy
-                },
-                onOpenSettings = { surface = "settings" },
-                recent = state.recent,
-                onOpenThread = { id ->
-                    vm.openThread(id)
-                    surface = "chat"
-                },
+                onBack = { surface = "chat" },
             )
         }
     }
