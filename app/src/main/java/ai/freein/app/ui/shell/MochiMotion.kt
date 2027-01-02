@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.cos
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -75,6 +76,14 @@ data class MochiPose(
      */
     val hlDX: Float = 0f,
     val hlDY: Float = 0f,
+    /**
+     * Which way the body is turned: 0 is square to the viewer, +1 is a full side view to the
+     * right, -1 to the left. In between is the three-quarter turn, which is the one the mascot
+     * spends most of its time in when it turns at all.
+     */
+    val turn: Float = 0f,
+    /** How far round to the back: 0 keeps the face, 1 has no face at all, just the body. */
+    val back: Float = 0f,
 )
 
 // ------------------------------------------------------------------ easing
@@ -260,10 +269,20 @@ fun DrawScope.drawMochiAnimated(state: MochiState, pose: MochiPose, showOutline:
         translate(pose.tx, pose.ty)
         rotate(pose.rot, Offset(MochiArt.CX, PIVOT_Y))
         translate(0f, BASE_Y)
-        scale(pose.sx, pose.sy, Offset(MochiArt.CX, BASE_Y))
+        scale(pose.sx * turnSquash(pose.turn), pose.sy, Offset(MochiArt.CX, BASE_Y))
         translate(0f, -BASE_Y)
     }) {
         drawPath(MochiArt.Body, MochiArt.Paper)
+        // Seen from behind there is no face, so the shape needs its own edge or it reads as a hole
+        // cut out of the page rather than as a solid object. One thin stroke, low alpha, nothing else.
+        if (pose.back > 0f) {
+            drawPath(
+                MochiArt.Body,
+                MochiArt.Ink,
+                alpha = 0.12f * pose.back.coerceIn(0f, 1f),
+                style = Stroke(width = 1.2f),
+            )
+        }
         if (strokeUnits > 0f) {
             drawPath(
                 MochiArt.Body,
@@ -276,18 +295,35 @@ fun DrawScope.drawMochiAnimated(state: MochiState, pose: MochiPose, showOutline:
         val eyes = parts.dropLast(1)
         val mouth = parts.last()
 
+        // A turned head: the features slide toward the leading edge and squeeze together, and the
+        // eye on the far side fades out, so a side view has one eye rather than two squashed ones.
+        val faceAlpha = (1f - pose.back.coerceIn(0f, 1f))
+        val turnAbs = abs(pose.turn).coerceIn(0f, 1f)
+        val faceDX = pose.turn * FACE_SHIFT
+        val leadX = MochiArt.CX + pose.turn * LEAD_SHIFT
+        val eyeSX = 1f - 0.55f * turnAbs
+        val trailingFade = ((turnAbs - 0.45f) / 0.55f).coerceIn(0f, 1f)
+
         // the eye group: look-around offset, then the lid. Nested inside the body transform.
+        withTransform({
+            translate(faceDX, 0f)
+            scale(eyeSX, 1f, Offset(leadX, MochiArt.EYE_Y))
+        }) {
         withTransform({
             translate(pose.eyeDX, pose.eyeDY)
             scale(1f, pose.eyeOpen, Offset(MochiArt.CX, MochiArt.EYE_Y))
         }) {
-            eyes.forEach { part ->
+            eyes.forEachIndexed { index, part ->
+                // index 0 is the left eye: it is the one that goes when the body turns right.
+                val eyeAlpha = faceAlpha * (if (index == (if (pose.turn > 0f) 0 else 1)) 1f - trailingFade else 1f)
+                if (eyeAlpha <= 0.01f) return@forEachIndexed
                 if (part.width == 0f) {
-                    drawPath(MochiArt.path(part.d), MochiArt.Ink)
+                    drawPath(MochiArt.path(part.d), MochiArt.Ink, alpha = eyeAlpha)
                 } else {
                     drawPath(
                         MochiArt.path(part.d),
                         MochiArt.Ink,
+                        alpha = eyeAlpha,
                         style = Stroke(width = part.width, cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
                 }
@@ -311,18 +347,33 @@ fun DrawScope.drawMochiAnimated(state: MochiState, pose: MochiPose, showOutline:
                 }
             }
         }
+        }
 
-        if (mouth.width == 0f) {
-            drawPath(MochiArt.path(mouth.d), MochiArt.Ink)
-        } else {
-            drawPath(
-                MochiArt.path(mouth.d),
-                MochiArt.Ink,
-                style = Stroke(width = mouth.width, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
+        if (faceAlpha > 0.01f) {
+            withTransform({ translate(faceDX, 0f) }) {
+                if (mouth.width == 0f) {
+                    drawPath(MochiArt.path(mouth.d), MochiArt.Ink, alpha = faceAlpha)
+                } else {
+                    drawPath(
+                        MochiArt.path(mouth.d),
+                        MochiArt.Ink,
+                        alpha = faceAlpha,
+                        style = Stroke(width = mouth.width, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                }
+            }
         }
     }
 }
+
+/** How narrow the body gets at a full side view. A round body seen edge-on is roughly half as wide. */
+private fun turnSquash(turn: Float): Float = 1f - 0.34f * abs(turn).coerceIn(0f, 1f)
+
+/** How far the features slide toward the leading edge at a full side view, in viewbox units. */
+private const val FACE_SHIFT = 3.4f
+
+/** Where the eye group squeezes toward: the leading edge, not the centre line. */
+private const val LEAD_SHIFT = 6f
 
 /**
  * Mochi, animated.

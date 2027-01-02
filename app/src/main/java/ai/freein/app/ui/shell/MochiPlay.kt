@@ -99,6 +99,11 @@ private val IDLE_POOL = MochiBeat.values().filter { it != MochiBeat.Blink && it 
 private const val GAZE_RANGE = 2.6f
 
 /**
+ * How long a turn takes, in milliseconds. Fast enough to read as a movement, slow enough to see.
+ */
+private const val TURN_EASE_MS = 420f
+
+/**
  * How much of the eye's offset the catchlight takes, the other way. Half reads as a wet eye: the
  * pupil leads and the highlight follows late and short, instead of being painted onto the pupil.
  */
@@ -173,6 +178,61 @@ class MochiPlayer internal constructor() {
 
     /** Roughly one blink in four is a double. */
     internal fun doubleBlink(): Boolean = random.nextInt(4) == 0
+
+    /**
+     * Where the body is turned: 0 is square to the viewer, and it eases toward a target so a turn
+     * is a movement rather than a cut. Kept out of the pose function: this is a slow, rare thing,
+     * not part of the beat loop.
+     */
+    internal val turn = mutableFloatStateOf(0f)
+    internal val back = mutableFloatStateOf(0f)
+    private var turnJob: Job? = null
+
+    /** A turn comes every eleven to twenty seconds, and most of them are the gentle one. */
+    internal fun nextTurnMillis(): Long = 11_000L + random.nextLong(9_000L)
+
+    /** How long it stays turned before coming back: long enough to notice, short enough not to nag. */
+    internal fun nextHoldMillis(): Long = 2_600L + random.nextLong(2_400L)
+
+    /** 0 front, 1 three-quarter, 2 side, 3 back. Weighted: the big turns are the rare ones. */
+    internal fun nextFacing(): Int {
+        val r = random.nextInt(10)
+        return when {
+            r < 6 -> 1
+            r < 9 -> 2
+            else -> 3
+        }
+    }
+
+    /**
+     * Ease the body toward [facing] over about 420 ms. A turn that cuts looks broken; one that eases
+     * looks like the thing is looking around.
+     */
+    internal fun turnTo(facing: Int, scope: CoroutineScope) {
+        if (!motionEnabled) return
+        turnJob?.cancel()
+        val dir = if (random.nextBoolean()) 1f else -1f
+        val targetTurn = when (facing) {
+            1 -> 0.5f * dir
+            2 -> 1f * dir
+            3 -> 1f * dir
+            else -> 0f
+        }
+        val targetBack = if (facing >= 3) 1f else 0f
+        turnJob = scope.launch {
+            val fromTurn = turn.floatValue
+            val fromBack = back.floatValue
+            val start = System.nanoTime()
+            while (true) {
+                val u = ((System.nanoTime() - start) / 1_000_000f / TURN_EASE_MS).coerceIn(0f, 1f)
+                val e = u * u * (3f - 2f * u)
+                turn.floatValue = fromTurn + (targetTurn - fromTurn) * e
+                back.floatValue = fromBack + (targetBack - fromBack) * e
+                if (u >= 1f) break
+                withFrameNanos { }
+            }
+        }
+    }
 
     /** A saccade: a small jump to a new direction, every couple of seconds, with a pause after. */
     internal fun nextSaccadeMillis(): Long = 1800L + random.nextLong(2200L)
@@ -272,6 +332,16 @@ fun MochiPlay(
                 player.saccade(driver)
             }
         }
+        // The body turns now and then: three-quarter most of the time, a full side view sometimes,
+        // the back rarely. It eases back to the front on its own.
+        launch {
+            while (true) {
+                delay(player.nextTurnMillis())
+                player.turnTo(player.nextFacing(), driver)
+                delay(player.nextHoldMillis())
+                player.turnTo(0, driver)
+            }
+        }
         var last: MochiBeat? = null
         while (true) {
             // Waiting for a hand: no frame is requested while this delay runs.
@@ -306,6 +376,8 @@ fun MochiPlay(
                 eyeDY = posed.eyeDY + player.gazeY.floatValue * GAZE_RANGE,
                 hlDX = -GAZE_HIGHLIGHT * player.gazeX.floatValue * GAZE_RANGE,
                 hlDY = -GAZE_HIGHLIGHT * player.gazeY.floatValue * GAZE_RANGE,
+                turn = player.turn.floatValue,
+                back = player.back.floatValue,
             ),
             showOutline = false,
         )
