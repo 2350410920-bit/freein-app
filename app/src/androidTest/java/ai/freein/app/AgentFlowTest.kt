@@ -309,18 +309,16 @@ class AgentFlowTest {
      */
     @Test
     fun anEmptyChatIsNotTheHomeScreen() {
-        // The route that leaves an empty transcript: get into the chat, then ask for a new one.
-        compose.onNodeWithTag("input").performTextInput("hello")
-        compose.onNodeWithTag("send").performClick()
-        // No plus in the header any more: the assistant names and groups threads itself, so a new
-        // thread is started from the Recent sheet, where the list of them already is.
-        compose.onNodeWithTag("chatRecent").performClick()
+        // The empty transcript is what a signed-in account with nothing in it opens on: the bot's
+        // one hello and the composer. There is no plus to press any more - the assistant names and
+        // groups threads itself - so this asserts the state directly rather than navigating to it.
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("welcome").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("recent-start").performClick()
-        Thread.sleep(800)
-
+        assertTrue(
+            "the empty thread should carry the bot's hello",
+            compose.onAllNodesWithText("Hi, I'm In.", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
         for (home in listOf(
             "What can I help with?",
             "Tap something to start",
