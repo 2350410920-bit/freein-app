@@ -12,6 +12,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
@@ -43,7 +47,9 @@ import kotlin.random.Random
 
 /** What it does when nobody is touching it. [seconds] is how long one performance of it lasts. */
 enum class MochiBeat(val face: MochiState, val seconds: Float) {
+    /** Played by its own three-to-six second clock, never picked from the pool. */
     Blink(MochiState.Idle, 0.30f),
+    /** The occasional double, same clock. */
     BlinkTwice(MochiState.Idle, 0.66f),
     LookAround(MochiState.Idle, 1.45f),
     Rock(MochiState.Happy, 1.30f),
@@ -86,7 +92,11 @@ private class TouchBeat(val beat: MochiTouch) : Beat {
  * The handle the login screen holds: it asks for a touch beat, and it owns the one clock the
  * drawing reads. Nothing here is a composable, so the pool survives a recomposition.
  */
-private val IDLE_POOL = MochiBeat.values()
+/** Everything except the two blink beats: those are a rhythm, not a behaviour. */
+private val IDLE_POOL = MochiBeat.values().filter { it != MochiBeat.Blink && it != MochiBeat.BlinkTwice }.toTypedArray()
+
+/** How far the eyes travel at full gaze, in viewbox units. The eye is ~13 units wide. */
+private const val GAZE_RANGE = 2.6f
 
 class MochiPlayer internal constructor() {
     internal val clock = mutableFloatStateOf(0f)
@@ -100,9 +110,73 @@ class MochiPlayer internal constructor() {
     private val requests = Channel<Beat>(Channel.CONFLATED)
     private val random = Random(System.nanoTime())
 
+    /**
+     * Where the eyes are pointing, -1..1 on each axis, 0,0 = straight ahead. The pupils are the eye
+     * paths themselves, so this offset moves them inside their own eye group and never touches the
+     * mouth or the body - which is what keeps the catchlight inside the eye.
+     */
+    internal val gazeX = mutableFloatStateOf(0f)
+    internal val gazeY = mutableFloatStateOf(0f)
+    private var wantX = 0f
+    private var wantY = 0f
+    private var gazeJob: Job? = null
+
+    /** Radians of travel per second the eyes can manage: a look, not a snap. */
+    private val gazeEaseMs = 190L
+
+    /**
+     * Look towards [dx], [dy] (already normalised to -1..1). Eased over about 190 ms, and clamped to
+     * the unit circle so a corner of the screen cannot push the pupil past the eye.
+     */
+    fun lookAt(dx: Float, dy: Float, scope: CoroutineScope) {
+        if (!motionEnabled) return
+        val len = kotlin.math.sqrt(dx * dx + dy * dy)
+        val k = if (len > 1f) 1f / len else 1f
+        wantX = dx * k
+        wantY = dy * k
+        if (gazeJob?.isActive == true) return
+        gazeJob = scope.launch {
+            var last = 0L
+            val fromX = gazeX.floatValue
+            val fromY = gazeY.floatValue
+            while (true) {
+                val now = withFrameNanos { it }
+                if (last == 0L) last = now
+                val u = ((now - last) / 1_000_000f / gazeEaseMs).coerceIn(0f, 1f)
+                val e = u * u * (3f - 2f * u)
+                gazeX.floatValue = fromX + (wantX - fromX) * e
+                gazeY.floatValue = fromY + (wantY - fromY) * e
+                if (u >= 1f) break
+            }
+            // Keep easing if the target moved while this job was running.
+            val settled = kotlin.math.abs(gazeX.floatValue - wantX) < 0.01f &&
+                kotlin.math.abs(gazeY.floatValue - wantY) < 0.01f
+            if (!settled) {
+                gazeJob = null
+                lookAt(wantX, wantY, scope)
+            }
+        }
+    }
+
     internal suspend fun receive(): Beat = requests.receive()
 
     internal fun nextGapMillis(): Long = 900L + random.nextLong(2600L)
+
+    /** A blink is not a behaviour in the pool: it is its own rhythm, three to six seconds apart. */
+    internal fun nextBlinkMillis(): Long = 3000L + random.nextLong(3000L)
+
+    /** Roughly one blink in four is a double. */
+    internal fun doubleBlink(): Boolean = random.nextInt(4) == 0
+
+    /** A saccade: a small jump to a new direction, every couple of seconds, with a pause after. */
+    internal fun nextSaccadeMillis(): Long = 1800L + random.nextLong(2200L)
+
+    internal fun saccade(scope: CoroutineScope) {
+        // Mostly small movements with the odd wider glance, never past the edge of the eye.
+        val x = (random.nextFloat() * 2f - 1f) * 0.75f
+        val y = (random.nextFloat() * 2f - 1f) * 0.55f
+        lookAt(x, y, scope)
+    }
 
     /** A random idle beat that is never the one just performed. */
     internal fun nextIdle(last: MochiBeat?): MochiBeat {
@@ -124,6 +198,12 @@ class MochiPlayer internal constructor() {
             }
         }
         request(TouchBeat(beat))
+    }
+
+    /** The blink clock fired: play one, and sometimes two. */
+    internal fun requestBlink() {
+        if (!motionEnabled) return
+        requests.trySend(IdleBeat(if (doubleBlink()) MochiBeat.BlinkTwice else MochiBeat.Blink))
     }
 
     /** The button was pressed: one happy beat before Google's sheet covers the screen. */
@@ -171,6 +251,21 @@ fun MochiPlay(
             player.stop()
             return@LaunchedEffect
         }
+        // The blink and the gaze are timers, not frame loops: each one wakes, asks for something and
+        // goes back to sleep, so nothing here redraws on its own.
+        val driver = this
+        launch {
+            while (true) {
+                delay(player.nextBlinkMillis())
+                player.requestBlink()
+            }
+        }
+        launch {
+            while (true) {
+                delay(player.nextSaccadeMillis())
+                player.saccade(driver)
+            }
+        }
         var last: MochiBeat? = null
         while (true) {
             // Waiting for a hand: no frame is requested while this delay runs.
@@ -195,7 +290,17 @@ fun MochiPlay(
         val beat = player.current
         val t = clock.floatValue
         val base = mochiPose(t, player.face)
-        drawMochiAnimated(player.face, beatPose(beat, base, t), showOutline = false)
+        // The gaze is an eye-group offset, added to whatever the behaviour is already doing with the
+        // eyes: it never transforms the face, so the mouth stays put and the catchlight stays in.
+        val posed = beatPose(beat, base, t)
+        drawMochiAnimated(
+            player.face,
+            posed.copy(
+                eyeDX = posed.eyeDX + player.gazeX.floatValue * GAZE_RANGE,
+                eyeDY = posed.eyeDY + player.gazeY.floatValue * GAZE_RANGE,
+            ),
+            showOutline = false,
+        )
     }
 }
 

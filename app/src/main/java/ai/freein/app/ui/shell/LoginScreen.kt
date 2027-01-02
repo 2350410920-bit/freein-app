@@ -112,7 +112,14 @@ fun LoginScreen(
                 modifier = Modifier
                     .size(132.dp)
                     .pointerInput(Unit) {
-                        detectTapGestures { at ->
+                        detectTapGestures(onPress = { at ->
+                            // Where the hand lands is where it looks: the offset from the middle of
+                            // the mascot, normalised, eased into a gaze. On a phone there is no
+                            // hover, so the press is the moment the mascot has a target.
+                            val w = size.width.toFloat()
+                            val h = size.height.toFloat()
+                            player.lookAt((at.x - w / 2f) / (w / 2f), (at.y - h / 2f) / (h / 2f), scope)
+                        }) { at ->
                             val w = size.width.toFloat()
                             val h = size.height.toFloat()
                             val cx = w / 2f
