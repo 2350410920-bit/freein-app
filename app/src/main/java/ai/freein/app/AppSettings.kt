@@ -24,6 +24,9 @@ data class AppSettings(
     val autoApprove: Boolean = true,
     val askWrite: Boolean = false,
     val askShell: Boolean = false,
+    // The character's sounds: on unless the person turns them off. Stored, so the choice survives
+    // the app being killed, and checked every time a sound would play rather than once at startup.
+    val soundOn: Boolean = true,
 ) {
     /**
      * Whether this call should stop and ask. Auto-approve off means ask for everything, which is
@@ -56,6 +59,7 @@ class SettingsStore(context: Context) {
         autoApprove = prefs.getBoolean(KEY_AUTO_APPROVE, true),
         askWrite = prefs.getBoolean(KEY_ASK_WRITE, false),
         askShell = prefs.getBoolean(KEY_ASK_SHELL, false),
+        soundOn = prefs.getBoolean(KEY_SOUND_ON, true),
     )
 
     fun save(settings: AppSettings) {
@@ -70,6 +74,7 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_AUTO_APPROVE, settings.autoApprove)
             .putBoolean(KEY_ASK_WRITE, settings.askWrite)
             .putBoolean(KEY_ASK_SHELL, settings.askShell)
+            .putBoolean(KEY_SOUND_ON, settings.soundOn)
             .apply()
     }
 
@@ -84,5 +89,6 @@ class SettingsStore(context: Context) {
         const val KEY_AUTO_APPROVE = "autoApprove"
         const val KEY_ASK_WRITE = "askWrite"
         const val KEY_ASK_SHELL = "askShell"
+        const val KEY_SOUND_ON = "soundOn"
     }
 }

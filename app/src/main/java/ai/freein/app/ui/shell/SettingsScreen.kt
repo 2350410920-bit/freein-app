@@ -74,6 +74,7 @@ fun SettingsScreen(
     autoApprove: Boolean,
     askWrite: Boolean,
     askShell: Boolean,
+    soundOn: Boolean,
     sessionToken: String,
     onSignedOut: () -> Unit,
     googleAvailable: Boolean,
@@ -84,6 +85,7 @@ fun SettingsScreen(
     onAutoApprove: (Boolean) -> Unit,
     onAskWrite: (Boolean) -> Unit,
     onAskShell: (Boolean) -> Unit,
+    onSound: (Boolean) -> Unit,
     onCode: (code: String, token: String) -> Unit,
     onModel: (String) -> Unit,
     onApiKey: (String) -> Unit,
@@ -254,6 +256,15 @@ fun SettingsScreen(
                     tag = "settings-ask-shell",
                 ) { onAskShell(!askShell) }
             }
+            // Outside the auto-approve block on purpose: whether the character has a voice is not
+            // part of how tools are approved, and it is the first thing to look for when the
+            // sounds are not wanted.
+            Divider()
+            SettingRow(
+                "Character sounds",
+                if (soundOn) "On" else "Off",
+                tag = "settings-sound",
+            ) { onSound(!soundOn) }
         }
         Spacer(Modifier.weight(1f))
         Box(
