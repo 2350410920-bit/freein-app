@@ -28,7 +28,9 @@ fun TypingPreview() {
             .background(Freein.colors.bg)
             .padding(16.dp)
             .testTag("typing-preview"),
-        contentAlignment = Alignment.TopStart,
+        // Centred, not pinned to the top: the status bar sits over the top of the screen and its
+        // clock drew across the third dot, which cost the capture one of its three measurements.
+        contentAlignment = Alignment.Center,
     ) {
         TypingDots()
     }

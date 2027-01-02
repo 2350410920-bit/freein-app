@@ -643,9 +643,11 @@ internal fun TypingDots() {
             .padding(top = 2.dp)
             .widthIn(max = 320.dp)
             .background(D.surface, RoundedCornerShape(20.dp))
-            .padding(horizontal = 16.dp, vertical = 15.dp)
+            // Snug around the dots rather than the old, roomier box: bigger dots and a tighter gap
+            // want the pill to close in on them, or it reads as padding with dots lost inside it.
+            .padding(horizontal = 12.dp, vertical = 11.dp)
             .testTag("typing"),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for (i in 0 until 3) TypingDot(index = i, animate = animate, scale = scale)
@@ -680,7 +682,7 @@ private fun TypingDot(index: Int, animate: Boolean, scale: Float) {
     Box(
         modifier = Modifier
             .offset(y = lift)
-            .size(7.dp)
+            .size(10.dp)
             .clip(CircleShape)
             .background(D.ink3.copy(alpha = 0.55f + 0.45f * rise)),
     )
