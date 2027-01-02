@@ -128,6 +128,30 @@ fun LoginScreen(
                 MochiPlay(size = 132.dp, player = player, motionEnabled = motion)
             }
 
+            Spacer(Modifier.height(22.dp))
+            // The wordmark wears the site's heading face: Allura, the script the page's h1 uses
+            // (site/style.css declares it for the big headings and serves allura-latin.woff2). It is
+            // bundled in the app as res/font/allura_regular.ttf, not borrowed from the system, and
+            // it is set larger because a script face at 30sp reads smaller than Manrope does.
+            Text(
+                "freein",
+                color = c.ink,
+                fontSize = 44.sp,
+                fontWeight = FontWeight.Normal,
+                fontFamily = Allura,
+                modifier = Modifier.testTag("login-wordmark"),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Free, because sponsors pay for it.",
+                color = c.ink2,
+                fontSize = 14.sp,
+                fontFamily = Manrope,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.weight(1f))
+
             GoogleButton(
                 busy = busy,
                 onClick = {
