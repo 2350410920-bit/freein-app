@@ -188,9 +188,11 @@ fun ChatScreen(
                     modifier = Modifier.testTag("chat-mascot"),
                 )
                 Spacer(Modifier.weight(1f))
-                ai.freein.app.ui.shell.FloatButton(onClick = { vm.newChat() }, tag = "newChat") {
-                    ai.freein.app.ui.shell.PlusGlyph(D.ink, size = 18.dp, stroke = 1.8.dp)
-                }
+                // No plus: the assistant names and groups threads itself, so a manual new-thread
+                // button has nothing to do. The space it took is kept so the mascot stays centred
+                // between the back control and the edge, and starting a thread still lives on the
+                // Recent sheet, which is where the list of them already is.
+                Spacer(Modifier.size(D.float))
             }
         },
         bottomBar = {
@@ -307,11 +309,14 @@ fun ChatScreen(
                 // and a sponsor line under a failure reads as if the ad caused it.
                 // One conversation. Unfiltered, that is every thread's messages in the order they
                 // were said; a thread is a filter over the same list, not a different room.
-                val shown: List<Pair<UiMessage, String>> = if (state.filter == null) {
+                // An assistant bubble with no text yet is the turn in flight: its answer arrives
+                // as one block, so the bubble is not drawn until there is something in it. The
+                // typing indicator is what says the model is working.
+                val shown: List<Pair<UiMessage, String>> = (if (state.filter == null) {
                     state.merged.map { it.message to it.threadId }
                 } else {
                     state.messages.map { it to "" }
-                }
+                }).filterNot { it.first.role == "assistant" && it.first.text.isBlank() }
                 val shownMessages = shown.map { it.first }
                 val lastAnswerIndex = shownMessages.indexOfLast { it.role == "assistant" }
                 val turnFinished = !state.running && !state.waiting && !state.turnFailed

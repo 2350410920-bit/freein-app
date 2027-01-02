@@ -851,6 +851,7 @@ class ChatViewModel(
             delay(WAITING_MS)
             if (!heard) _state.update { it.copy(waiting = true) }
         }
+        var done = false
         try {
             client.stream(settings, history.toList(), Tools.defs).collect { event ->
                 when (event) {
@@ -860,19 +861,28 @@ class ChatViewModel(
                             waitingTimer.cancel()
                             _state.update { it.copy(waiting = false) }
                         }
+                        // Held, not painted. Ash: the answer arrives as one block, so the bubble
+                        // fills when the turn is done; the typing indicator is the working state.
                         buffer.append(event.delta)
-                        val snapshot = buffer.toString()
-                        _state.update { s ->
-                            s.copy(messages = s.messages.map { if (it.id == assistantId) it.copy(text = snapshot) else it })
-                        }
                     }
                     is StreamEvent.ToolCalls -> calls.addAll(event.calls)
-                    StreamEvent.Done -> Unit
+                    StreamEvent.Done -> done = true
                 }
             }
         } finally {
             waitingTimer.cancel()
-            _state.update { it.copy(waiting = false) }
+            val text = buffer.toString()
+            _state.update { s ->
+                s.copy(
+                    waiting = false,
+                    // One write of the whole answer. `stopped` is what a socket that died mid-answer
+                    // leaves behind: the text that did arrive, marked as not the finished reply, so
+                    // half a sentence never reads as a whole one.
+                    messages = if (text.isBlank()) s.messages else s.messages.map {
+                        if (it.id == assistantId) it.copy(text = text, stopped = !done) else it
+                    },
+                )
+            }
         }
     }
 
