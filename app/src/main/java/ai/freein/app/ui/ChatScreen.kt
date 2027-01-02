@@ -338,7 +338,7 @@ fun ChatScreen(
             // the arrangement: it has to come from the box around it.
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.Bottom,
+                contentAlignment = Alignment.BottomCenter,
             ) {
             LazyColumn(
                 state = listState,
