@@ -125,6 +125,12 @@ object MochiArt {
         ),
         // The three faces a poke pulls back, picked at random so a second poke is not the first
         // one again. Monochrome, like every other face: no blush, nothing coloured.
+        // A yawn: eyes shut flat, and a mouth open wide enough to be the whole face.
+        MochiState.Yawn to listOf(
+            Part("M 27.20,52.20 L 38.80,52.20", 4.0f),
+            Part("M 57.20,52.20 L 68.80,52.20", 4.0f),
+            Part("M 44.30,60.80 Q 48.00,57.60 51.70,60.80 L 51.70,69.40 Q 48.00,72.60 44.30,69.40 Z", 0f),
+        ),
         MochiState.Shy to listOf(
             Part("M 26.50,52.60 Q 33.00,59.40 39.50,52.60", 4.0f),
             Part("M 56.50,52.60 Q 63.00,59.40 69.50,52.60", 4.0f),
@@ -172,6 +178,7 @@ object MochiArt {
         // The poke faces draw their eyes as strokes or spirals, so there is no solid eye for a
         // catchlight to sit in.
         MochiState.Shy to emptyList(),
+        MochiState.Yawn to emptyList(),
         MochiState.Squint to emptyList(),
         MochiState.Dizzy to emptyList(),
         MochiState.Thinking to listOf(
@@ -182,7 +189,7 @@ object MochiArt {
 }
 
 /** Mochi's own five states. The shell's [Mood] maps onto four of them. */
-enum class MochiState { Idle, Happy, Surprised, Dozing, Thinking, Shy, Squint, Dizzy }
+enum class MochiState { Idle, Happy, Surprised, Dozing, Thinking, Shy, Squint, Dizzy, Yawn }
 
 /** The shell's Mood has no Thinking; map at the call site and leave Mood alone. */
 fun Mood.toMochiState(): MochiState = when (this) {

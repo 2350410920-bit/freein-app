@@ -64,6 +64,9 @@ enum class MochiBeat(val face: MochiState, val seconds: Float) {
     Spin(MochiState.Happy, 1.20f),
     Startle(MochiState.Surprised, 1.10f),
     Tilt(MochiState.Thinking, 1.30f),
+
+    /** The idle set Ash asked for: only after five to eight seconds of nobody touching anything. */
+    Yawn(MochiState.Yawn, 2.10f),
 }
 
 /** What it does when a hand arrives, and when the sign-in button is pressed. */
@@ -153,6 +156,14 @@ private val GREET_LINES = listOf("hello", "hi!", "hello there")
 
 /** Everything except the two blink beats: those are a rhythm, not a behaviour. */
 private val IDLE_POOL = MochiBeat.values().filter { it != MochiBeat.Blink && it != MochiBeat.BlinkTwice }.toTypedArray()
+
+/** The beats that only happen once nobody has touched it for a while. */
+private val QUIET_BEATS = setOf(
+    MochiBeat.Yawn, MochiBeat.Doze, MochiBeat.LookAround, MochiBeat.SitDown,
+)
+
+/** How long "a while" is, at least. The gap is this plus up to three seconds. */
+private const val QUIET_AFTER_MS = 5_000L
 
 /** How far the eyes travel at full gaze, in viewbox units. The eye is ~13 units wide. */
 private const val GAZE_RANGE = 2.6f
@@ -522,16 +533,33 @@ class MochiPlayer internal constructor() {
         lookAt(x, y, scope, fast = true)
     }
 
-    /** A random idle beat that is never the one just performed. */
+    /** When a hand last touched it. The idle behaviours wait for this to go quiet. */
+    private var lastTouchAt = System.currentTimeMillis()
+
+    internal fun noteTouch() {
+        lastTouchAt = System.currentTimeMillis()
+    }
+
+    /**
+     * A random idle beat that is never the one just performed.
+     *
+     * The four that read as "nobody is here" - a yawn, nodding off, looking around, sitting down -
+     * only come out after five to eight seconds without a touch. Before that the character is
+     * lively: it hops, rocks, stretches, turns. That is the difference between a character that is
+     * waiting and one that is bored.
+     */
     internal fun nextIdle(last: MochiBeat?): MochiBeat {
-        var b = IDLE_POOL[random.nextInt(IDLE_POOL.size)]
+        val quiet = System.currentTimeMillis() - lastTouchAt >= QUIET_AFTER_MS + random.nextLong(3_000L)
+        val pool = if (quiet) IDLE_POOL else IDLE_POOL.filter { it !in QUIET_BEATS }.toTypedArray()
+        var b = pool[random.nextInt(pool.size)]
         // Never the same one twice in a row: one step along the pool, then home.
-        if (b == last) b = IDLE_POOL[(IDLE_POOL.indexOf(b) + 1 + random.nextInt(IDLE_POOL.size - 1)) % IDLE_POOL.size]
+        if (b == last) b = pool[(pool.indexOf(b) + 1 + random.nextInt(pool.size - 1)) % pool.size]
         return b
     }
 
     /** A tap on the mascot. [near] is true when the touch landed away from the middle. */
     fun tap(near: Boolean, fromLeft: Boolean) {
+        noteTouch()
         val beat = when {
             near && fromLeft -> MochiTouch.NearLeft
             near -> MochiTouch.NearRight
@@ -549,6 +577,7 @@ class MochiPlayer internal constructor() {
      * with one overshoot, and the face is one of three picked at random.
      */
     fun poke(fromLeft: Boolean, scope: CoroutineScope, stretch: Float = 1f): Boolean {
+        noteTouch()
         // Five pokes in a row and it stops flinching: it puffs up, spins once, says so, and settles.
         // The window is what stops a slow, absent-minded poke over a minute from adding up to it.
         val now = System.currentTimeMillis()
@@ -584,7 +613,10 @@ class MochiPlayer internal constructor() {
     }
 
     /** The button was pressed: one happy beat before Google's sheet covers the screen. */
-    fun signInBeat() = request(TouchBeat(MochiTouch.SignInBeat))
+    fun signInBeat() {
+        noteTouch()
+        request(TouchBeat(MochiTouch.SignInBeat))
+    }
 
     private fun request(beat: Beat) {
         if (!motionEnabled) {
@@ -630,6 +662,7 @@ fun MochiPlay(
 ) {
     player.motionEnabled = motionEnabled
     val clock = player.clock
+    val idleCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
 
     LaunchedEffect(motionEnabled) {
         if (!motionEnabled) {
@@ -743,6 +776,15 @@ fun MochiPlay(
             if (asked == null && idle == null) continue
             val beat: Beat = asked ?: IdleBeat(idle!!)
             if (idle != null) last = idle
+            // The idle behaviours are the only ones that make a sound without being touched, and
+            // they are the quietest thing in the set: a breath, not a note.
+            if (idle == MochiBeat.Yawn || idle == MochiBeat.Doze) {
+                Sounds.play(
+                    idleCtx,
+                    Sounds.YAWN,
+                    ai.freein.app.SettingsStore(idleCtx).load().soundOn,
+                )
+            }
             player.start(beat)
             val start = withFrameNanos { it }
             var t = 0f
@@ -855,6 +897,15 @@ private fun beatPose(beat: Beat?, base: MochiPose, t: Float): MochiPose {
     if (idle != null) when (idle.beat) {
         MochiBeat.Blink -> eye = blinkAt(t, 0f)
         MochiBeat.BlinkTwice -> eye = minOf(blinkAt(t, 0f), blinkAt(t, 0.34f))
+        MochiBeat.Yawn -> {
+            // It rises into the yawn and settles out of it: taller and a little narrower at the
+            // top of the stretch, then back to itself.
+            val k = envelope(t, 0.45f, 1.45f, 2.10f)
+            sy += 0.09f * k
+            sx -= 0.05f * k
+            ty -= 4.0f * k
+            rot -= 0.7f * k
+        }
         MochiBeat.LookAround -> {
             // left, a look up, right, then home: eyes lead, the body follows a quarter of the way
             val g = when {

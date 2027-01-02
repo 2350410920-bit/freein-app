@@ -232,7 +232,7 @@ fun mochiPose(t: Float, state: MochiState): MochiPose {
 
         // The poke faces are held by the poke beat, which supplies the flinch; while they are up the
         // body only breathes, so the beat's own motion is not doubled.
-        MochiState.Shy, MochiState.Squint, MochiState.Dizzy -> {
+        MochiState.Shy, MochiState.Squint, MochiState.Dizzy, MochiState.Yawn -> {
             val b = sin(TWO_PI * t / 3.2f)
             sy = 1f + 0.011f * b
             sx = 1f - 0.0055f * b
@@ -258,6 +258,7 @@ fun MochiState.motionLoopSeconds(): Float = when (this) {
     MochiState.Shy -> 2.6f
     MochiState.Squint -> 2.6f
     MochiState.Dizzy -> 2.6f
+    MochiState.Yawn -> 2.6f
 }
 
 // ------------------------------------------------------------------ drawing
