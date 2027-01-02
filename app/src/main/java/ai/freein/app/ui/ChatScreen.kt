@@ -102,11 +102,12 @@ fun ChatScreen(
             haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         }
     }
-    // The bot says hello on an account with nothing in it. The view model owns the rule (only when
-    // the thread is empty, only once); this only asks whenever the door opens or the thread empties.
-    LaunchedEffect(state.settings.sessionToken, state.messages.isEmpty()) {
-        vm.ensureWelcome()
-    }
+    // The bot says hello on an account with nothing in it. It is drawn here rather than stored as a
+    // message: a hello that lived in the thread would make an empty account look like a conversation
+    // that had started, would be written to the store and would show up in Recent as a thread of its
+    // own. Drawn, it appears on an empty thread and is gone the moment there is something real.
+    val signedIn = state.settings.sessionToken.isNotBlank() ||
+        state.settings.apiKey.isNotBlank() || state.settings.invite.isNotBlank()
     // What someone typed survives a rotation: it is the only copy of their words.
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -309,6 +310,25 @@ fun ChatScreen(
                 // home hero - the mascot, the greeting bubble and the two starter cards - so a new
                 // chat was the home screen inside the chat screen. The starters live on home, where
                 // the person already is; repeating them here is what Ash saw as two screens.
+                if (signedIn) {
+                    // The one thing an empty thread does say: the bot, in its own voice.
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Row(horizontalArrangement = Arrangement.Start) {
+                            Text(
+                                ai.freein.app.ui.WELCOME_TEXT,
+                                color = Freein.colors.ink,
+                                fontSize = 15.sp,
+                                lineHeight = 21.sp,
+                                fontFamily = Manrope,
+                                modifier = Modifier
+                                    .widthIn(max = 320.dp)
+                                    .background(Freein.colors.bg2, RoundedCornerShape(20.dp))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .testTag("welcome"),
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.weight(1f))
             } else {
             LazyColumn(
@@ -396,6 +416,16 @@ fun ChatScreen(
                         onOpenSettings = onOpenSettings,
                         arrived = message.arrived,
                     )
+                }
+                // The working state: a blank assistant bubble is filtered out of the list, so the
+                // typing pill is drawn on its own while a turn runs. It disappears the moment the
+                // answer lands, because the bubble it belonged to stops being blank.
+                val lastIsBlankAnswer = state.messages.lastOrNull()
+                    ?.let { it.role == "assistant" && it.text.isBlank() } == true
+                if (state.running && lastIsBlankAnswer) {
+                    item(key = "typing") {
+                        Row(horizontalArrangement = Arrangement.Start) { TypingDots() }
+                    }
                 }
                 if (state.waiting) {
                     item {

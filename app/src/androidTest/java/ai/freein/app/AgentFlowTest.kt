@@ -312,10 +312,13 @@ class AgentFlowTest {
         // The route that leaves an empty transcript: get into the chat, then ask for a new one.
         compose.onNodeWithTag("input").performTextInput("hello")
         compose.onNodeWithTag("send").performClick()
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("newChat").fetchSemanticsNodes().isNotEmpty()
+        // No plus in the header any more: the assistant names and groups threads itself, so a new
+        // thread is started from the Recent sheet, where the list of them already is.
+        compose.onNodeWithTag("chatRecent").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("newChat").performClick()
+        compose.onNodeWithTag("recent-start").performClick()
         Thread.sleep(800)
 
         for (home in listOf(
@@ -788,7 +791,8 @@ class AgentFlowTest {
         // The real Google mark, from the app's own resources, is on the button.
         assertTrue(
             "the Google mark is not on the button",
-            compose.onAllNodesWithTag("login-google-mark").fetchSemanticsNodes().isNotEmpty(),
+            compose.onAllNodesWithTag("login-google-mark", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty(),
         )
         shot("9-login")
     }
