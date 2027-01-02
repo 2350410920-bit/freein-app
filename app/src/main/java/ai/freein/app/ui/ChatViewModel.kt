@@ -611,6 +611,10 @@ class ChatViewModel(
         // the one thing worse than an error line.
         var answered = false
         var step = 0
+        // How many tools actually ran this turn, so the ceiling can say what it stopped rather than
+        // printing the ceiling itself. MAX_STEPS is a const, so "$MAX_STEPS" was folded into the
+        // text at compile time and read the same number whatever had happened.
+        var toolCalls = 0
         try {
             while (step < MAX_STEPS) {
                 step++
@@ -647,6 +651,7 @@ class ChatViewModel(
                     val title = titleFor(call.function.name, args)
                     val detail = detailFor(call.function.name, args, diff)
                     _state.update { s ->
+                        toolCalls++
                         s.copy(activity = s.activity + ActivityItem(id = itemId, turnId = turnId, tool = call.function.name, title = title, detail = detail, label = call.freein_label, pending = true))
                     }
 
@@ -713,10 +718,12 @@ class ChatViewModel(
                 // A ceiling exists so a tool that always fails cannot loop forever. Hitting it is
                 // said in the answer, in words, with what was going wrong - never silence.
                 val why = lastFailure?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() }
+                val ran = toolCalls
+                val what = if (ran == 1) "1 step" else "$ran steps"
                 val text = if (why != null) {
-                    "Stopped after $MAX_STEPS steps without finishing. The last problem was: $why"
+                    "Stopped after $what without finishing. The last problem was: $why"
                 } else {
-                    "Stopped after $MAX_STEPS steps without finishing."
+                    "Stopped after $what without finishing."
                 }
                 _state.update {
                     it.copy(messages = it.messages + UiMessage(role = "assistant", turnId = turnId, text = text))
