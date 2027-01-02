@@ -466,25 +466,28 @@ class AgentFlowTest {
     }
 
     /**
-     * The live line while a turn runs. With the stream held open and nothing back yet, the app knows
-     * exactly one thing - the model has not said anything - and that is "thinking". The step cases
-     * are driven by the same mock in the tool tests, where the heading is the model's own line.
+     * The indicator while a turn runs: three dots in a bubble on the answer side, and no words at
+     * all. The frames are taken a beat apart because a still frame cannot show a sequence - three
+     * of them at different moments show which dot is lit when.
      */
     @Test
-    fun theLiveLineSaysThinkingBeforeAnythingArrives() {
+    fun theAnswerSideShowsTypingDotsBeforeAnythingArrives() {
         holdChat.set(true)
         try {
             compose.onNodeWithTag("input").performTextInput("what is in my notes")
-            compose.hideKeyboard()
             compose.onNodeWithTag("send").performClick()
             compose.waitUntil(20_000) {
-                compose.onAllNodesWithTag("turn-live").fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithTag("typing").fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue(
-                "the live line should say thinking before anything arrives",
-                compose.onAllNodesWithText("thinking", substring = true).fetchSemanticsNodes().isNotEmpty(),
+                "the word thinking is still on the screen while a turn runs",
+                compose.onAllNodesWithText("thinking", substring = true).fetchSemanticsNodes().isEmpty(),
             )
-            shot("82-live-thinking")
+            shot("82-typing-a")
+            Thread.sleep(170)
+            shot("82-typing-b")
+            Thread.sleep(170)
+            shot("82-typing-c")
         } finally {
             holdChat.set(false)
         }
