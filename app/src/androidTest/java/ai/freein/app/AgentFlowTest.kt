@@ -797,6 +797,43 @@ class AgentFlowTest {
     }
 
     /**
+     * The character sits on a layer above the page, so the button underneath has to keep every
+     * pixel of its own hit area. Five taps in a row are the test: the five-poke easter egg is the
+     * only thing that produces a visible change, so if it fires after five taps on the pill, a tap
+     * meant for the button reached the character. The same five taps on its body are the control.
+     */
+    @Test
+    fun tapsOnTheButtonNeverReachTheCharacter() {
+        val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+            .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
+            .putExtra("loginPreview", true)
+        scenario = relaunch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("login-google").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithTag("login-mascot").fetchSemanticsNodes().isNotEmpty()
+        }
+        val egg = "ok ok i'm dizzy q-q"
+        repeat(5) {
+            compose.onNodeWithTag("login-google").performClick()
+            Thread.sleep(120)
+        }
+        Thread.sleep(900)
+        assertTrue(
+            "a tap on the button reached the character",
+            compose.onAllNodesWithText(egg, substring = true).fetchSemanticsNodes().isEmpty(),
+        )
+        repeat(5) {
+            compose.onNodeWithTag("login-mascot").performClick()
+            Thread.sleep(120)
+        }
+        compose.waitUntil(6_000) {
+            compose.onAllNodesWithText(egg, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("88-button-keeps-its-taps")
+    }
+
+    /**
      * The door is the session, not the code: a phone that already holds a session token opens
      * straight into the app, which is what keeps a person who signed in with Google from meeting
      * the login page again on every launch.
