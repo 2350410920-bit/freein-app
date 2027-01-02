@@ -94,6 +94,25 @@ $A shell 'rm -f /sdcard/lb*.png' || true
 $A shell am force-stop ai.freein.app
 echo "== login frames: $(ls shots/lb*.png 2>/dev/null | wc -l)"
 
+# The same page with the phone's animations off. Nothing may move, and a tap must still change the
+# face: six frames a third of a second apart, and they should be identical. Measured rather than
+# eyeballed, by comparing the files afterwards.
+echo "=== login page with animations off"
+$A shell settings put global animator_duration_scale 0
+$A shell settings put global transition_animation_scale 0
+$A shell settings put global window_animation_scale 0
+$A shell am force-stop ai.freein.app
+$A shell am start -n ai.freein.app/.MainActivity --ez loginPreview true >/dev/null || true
+sleep 4
+for i in 1 2 3 4 5 6; do
+  $A exec-out screencap -p > "shots/login-still-animoff-$i.png" || true
+  sleep 0.3
+done
+$A shell settings put global animator_duration_scale 1
+$A shell settings put global transition_animation_scale 1
+$A shell settings put global window_animation_scale 1
+$A shell am force-stop ai.freein.app
+
 # Pull whatever the tests wrote. This used to be a fixed list of names, which silently dropped
 # every new frame - the one taken at the moment a test failed included.
 mkdir -p shots
