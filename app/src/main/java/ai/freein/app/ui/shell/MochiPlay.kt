@@ -98,6 +98,12 @@ private val IDLE_POOL = MochiBeat.values().filter { it != MochiBeat.Blink && it 
 /** How far the eyes travel at full gaze, in viewbox units. The eye is ~13 units wide. */
 private const val GAZE_RANGE = 2.6f
 
+/**
+ * How much of the eye's offset the catchlight takes, the other way. Half reads as a wet eye: the
+ * pupil leads and the highlight follows late and short, instead of being painted onto the pupil.
+ */
+private const val GAZE_HIGHLIGHT = 0.5f
+
 class MochiPlayer internal constructor() {
     internal val clock = mutableFloatStateOf(0f)
     internal var face by mutableStateOf(MochiState.Idle)
@@ -298,6 +304,8 @@ fun MochiPlay(
             posed.copy(
                 eyeDX = posed.eyeDX + player.gazeX.floatValue * GAZE_RANGE,
                 eyeDY = posed.eyeDY + player.gazeY.floatValue * GAZE_RANGE,
+                hlDX = -GAZE_HIGHLIGHT * player.gazeX.floatValue * GAZE_RANGE,
+                hlDY = -GAZE_HIGHLIGHT * player.gazeY.floatValue * GAZE_RANGE,
             ),
             showOutline = false,
         )

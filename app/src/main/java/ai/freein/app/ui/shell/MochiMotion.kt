@@ -14,9 +14,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Dp
@@ -66,6 +68,13 @@ data class MochiPose(
     val eyeDX: Float = 0f,
     val eyeDY: Float = 0f,
     val eyeOpen: Float = 1f,
+    /**
+     * Where the catchlight sits relative to the eye. The pupil travels at full offset, the
+     * highlight at half of it, so the dot slides inside the eye instead of being painted on it.
+     * Always opposite the pupil's offset, and clamped by the eye outline itself.
+     */
+    val hlDX: Float = 0f,
+    val hlDY: Float = 0f,
 )
 
 // ------------------------------------------------------------------ easing
@@ -285,9 +294,20 @@ fun DrawScope.drawMochiAnimated(state: MochiState, pose: MochiPose, showOutline:
             }
             // the catchlight fades out as the lid closes, otherwise it punches a hole in the line
             val hlAlpha = ((pose.eyeOpen - 0.45f) / 0.45f).coerceIn(0f, 1f)
-            if (hlAlpha > 0f) {
-                MochiArt.Highlights.getValue(state).forEach { d ->
-                    drawPath(MochiArt.path(d), MochiArt.Paper, alpha = hlAlpha)
+            val highlights = MochiArt.Highlights.getValue(state)
+            if (hlAlpha > 0f && highlights.isNotEmpty()) {
+                // Half the eye's offset, the other way: the pupil leads and the highlight lags, which
+                // is what makes the eye read as wet rather than printed. Clipped to the eye shapes
+                // themselves, so at the clamp extremes the outline trims it instead of the dot
+                // crossing the edge of the eye.
+                val eyeClip = Path()
+                eyes.forEach { part -> eyeClip.addPath(MochiArt.path(part.d)) }
+                clipPath(eyeClip) {
+                    withTransform({ translate(pose.hlDX, pose.hlDY) }) {
+                        highlights.forEach { d ->
+                            drawPath(MochiArt.path(d), MochiArt.Paper, alpha = hlAlpha)
+                        }
+                    }
                 }
             }
         }
