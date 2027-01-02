@@ -317,7 +317,8 @@ class AgentFlowTest {
         }
         assertTrue(
             "the empty thread should carry the bot's hello",
-            compose.onAllNodesWithText("Hi, I'm In.", substring = true).fetchSemanticsNodes().isNotEmpty(),
+            compose.onAllNodesWithText("Hi, I'm In, your AI assistant.", substring = true)
+                .fetchSemanticsNodes().isNotEmpty(),
         )
         for (home in listOf(
             "What can I help with?",

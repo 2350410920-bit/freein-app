@@ -90,7 +90,11 @@ data class RecentThread(
 )
 
 /** The bot's hello on an account with nothing in it. Written here, not sent: it is not a turn. */
-const val WELCOME_TEXT = "Hi, I'm In. Ask me anything - I can run commands and read files."
+// Ash's own copy, verbatim and in three lines: what this is, what it can do, and the ask. Do not
+// reword it - he edited it line by line and approved this wording.
+const val WELCOME_TEXT = "Hi, I'm In, your AI assistant.\n" +
+    "I can run commands, read and write files, search the web, and get things done for you.\n" +
+    "What would you like me to do?"
 
 data class ChatUiState(
     val messages: List<UiMessage> = emptyList(),
