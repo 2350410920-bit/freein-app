@@ -137,7 +137,9 @@ fun ChatScreen(
         val id = olderAnchor ?: return@LaunchedEffect
         val index = state.messages.indexOfFirst { it.id == id }
         if (index >= 0) {
-            listState.scrollToItem(index + if (state.olderAvailable) 1 else 0)
+            // Reverse layout: the message at conversation index i sits at reversed index size-1-i.
+            val shownCount = state.messages.size
+            listState.scrollToItem((shownCount - 1 - index).coerceAtLeast(0))
             olderAnchor = null
         }
     }
@@ -145,8 +147,9 @@ fun ChatScreen(
     // Keyed on the last message, not on the count: fetching older messages at the top must not
     // throw the person back to the bottom of a conversation they were reading upwards.
     LaunchedEffect(state.messages.lastOrNull()?.id, state.activity.size, state.messages.lastOrNull()?.text) {
+        // The list grows upward from the composer, so the newest thing is item 0.
         val total = state.messages.size + state.activity.size + if (state.olderAvailable) 1 else 0
-        if (total > 0) listState.animateScrollToItem(total - 1)
+        if (total > 0) listState.animateScrollToItem(0)
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Freein.colors.bg)) {
@@ -332,10 +335,6 @@ fun ChatScreen(
                 }
                 Spacer(Modifier.weight(1f))
             } else {
-            // The list wraps its own height and the box puts it at the bottom, so a conversation
-            // shorter than the screen sits on the composer instead of hanging under the header.
-            // A LazyColumn always fills the height it is given, so the alignment cannot come from
-            // the arrangement: it has to come from the box around it.
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.BottomCenter,
@@ -343,15 +342,17 @@ fun ChatScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier
-                    .wrapContentHeight(Alignment.Bottom)
                     .fillMaxWidth()
                     .testTag("chat"),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                // Bottom-anchored: with one message it sits just above the composer instead of
-                // hanging under the header with the rest of the screen empty. Arrangement only
-                // uses the alignment when there is spare space, so a thread taller than the screen
-                // still scrolls from the top the normal way.
-                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
+                // The conversation is anchored at the bottom: the list is laid out from the bottom
+                // up, so one message sits just above the composer instead of hanging under the
+                // header with the screen empty beneath it, and a long thread scrolls the normal
+                // way. A lazy list fills the height it is given, so the anchor has to come from the
+                // layout direction rather than from an arrangement: hence reverseLayout, and the
+                // items below are fed newest-first.
+                reverseLayout = true,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
 
                 // The house line marks a completed answer, not "the last thing on screen": an
@@ -380,26 +381,36 @@ fun ChatScreen(
                 // not what the floor was for.
                 fun adsAllowedAt(index: Int): Boolean =
                     sponsorLineAllowed(shownMessages.take(index + 1).count { it.role == "user" })
-                // More of this conversation is on the server than has been fetched. The way to it is
-                // a line at the top rather than loading as you scroll: fetching should be something
-                // the person asks for, not something that happens to them while they read.
-                if (state.olderAvailable) {
-                    item(key = "older") {
-                        Box(
-                            Modifier.fillMaxWidth().height(44.dp).testTag("load-older")
-                                .clickable {
-                                    val offset = if (state.olderAvailable) 1 else 0
-                                    val top = (listState.firstVisibleItemIndex - offset).coerceAtLeast(0)
-                                    olderAnchor = state.messages.getOrNull(top)?.id
-                                    vm.loadOlder()
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("Earlier messages", color = D.ink3, fontSize = D.tLabel)
-                        }
+                // The working state: a blank assistant bubble is filtered out of the list, so the
+                // typing pill is drawn on its own while a turn runs. It disappears the moment the
+                // answer lands, because the bubble it belonged to stops being blank.
+                // The dots mean "the answer is being written", not "a turn is running". While a
+                // tool call is out, the activity list is what says what is happening; dots there
+                // read as the model talking when it is not. So they are drawn only for a blank
+                // answer in a turn that has not called a tool yet.
+                val blankAnswer = state.messages.lastOrNull()
+                    ?.takeIf { it.role == "assistant" && it.text.isBlank() }
+                val turnHasActivity = blankAnswer != null &&
+                    state.activity.any { it.turnId == blankAnswer.turnId }
+                if (state.running && blankAnswer != null && !turnHasActivity) {
+                    item(key = "typing") {
+                        Row(horizontalArrangement = Arrangement.Start) { TypingDots() }
                     }
                 }
-                itemsIndexed(shown, key = { _, row -> row.first.id }) { index, row ->
+                if (state.waiting) {
+                    item {
+                        Text(
+                            ChatViewModel.NO_ANSWER,
+                            fontSize = 13.sp,
+                            color = Freein.colors.ink2,
+                            modifier = Modifier.fillMaxWidth().testTag("waiting-line"),
+                        )
+                    }
+                }
+                // Newest first, because the list grows upward from the composer. The index the
+                // rest of this block reasons about is still the conversation's own order.
+                itemsIndexed(shown.asReversed(), key = { _, row -> row.first.id }) { rowIndex, row ->
+                    val index = shown.size - 1 - rowIndex
                     val message = row.first
                     // Is this the last bubble of its turn? The door hangs there and nowhere else.
                     val isTurnTail = shownMessages.drop(index + 1)
@@ -430,30 +441,23 @@ fun ChatScreen(
                         arrived = message.arrived,
                     )
                 }
-                // The working state: a blank assistant bubble is filtered out of the list, so the
-                // typing pill is drawn on its own while a turn runs. It disappears the moment the
-                // answer lands, because the bubble it belonged to stops being blank.
-                // The dots mean "the answer is being written", not "a turn is running". While a
-                // tool call is out, the activity list is what says what is happening; dots there
-                // read as the model talking when it is not. So they are drawn only for a blank
-                // answer in a turn that has not called a tool yet.
-                val blankAnswer = state.messages.lastOrNull()
-                    ?.takeIf { it.role == "assistant" && it.text.isBlank() }
-                val turnHasActivity = blankAnswer != null &&
-                    state.activity.any { it.turnId == blankAnswer.turnId }
-                if (state.running && blankAnswer != null && !turnHasActivity) {
-                    item(key = "typing") {
-                        Row(horizontalArrangement = Arrangement.Start) { TypingDots() }
-                    }
-                }
-                if (state.waiting) {
-                    item {
-                        Text(
-                            ChatViewModel.NO_ANSWER,
-                            fontSize = 13.sp,
-                            color = Freein.colors.ink2,
-                            modifier = Modifier.fillMaxWidth().testTag("waiting-line"),
-                        )
+                // More of this conversation is on the server than has been fetched. The way to it is
+                // a line at the top rather than loading as you scroll: fetching should be something
+                // the person asks for, not something that happens to them while they read.
+                if (state.olderAvailable) {
+                    item(key = "older") {
+                        Box(
+                            Modifier.fillMaxWidth().height(44.dp).testTag("load-older")
+                                .clickable {
+                                    val offset = if (state.olderAvailable) 1 else 0
+                                    val top = (listState.firstVisibleItemIndex - offset).coerceAtLeast(0)
+                                    olderAnchor = state.messages.getOrNull(top)?.id
+                                    vm.loadOlder()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Earlier messages", color = D.ink3, fontSize = D.tLabel)
+                        }
                     }
                 }
                 // Agent activity is not part of the conversation. It hangs off the answer that
