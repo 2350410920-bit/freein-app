@@ -483,11 +483,18 @@ class AgentFlowTest {
                 "the word thinking is still on the screen while a turn runs",
                 compose.onAllNodesWithText("thinking", substring = true).fetchSemanticsNodes().isEmpty(),
             )
+            // The test clock does not advance on its own, so a sleeping test would photograph the
+            // same frame three times and prove nothing about the sequence. The clock is stepped by
+            // hand here: the dots run a 520ms beat with a third of it between them, so 170ms lands
+            // each shot on the next dot.
+            compose.mainClock.autoAdvance = false
+            compose.mainClock.advanceTimeBy(60)
             shot("82-typing-a")
-            Thread.sleep(170)
+            compose.mainClock.advanceTimeBy(170)
             shot("82-typing-b")
-            Thread.sleep(170)
+            compose.mainClock.advanceTimeBy(170)
             shot("82-typing-c")
+            compose.mainClock.autoAdvance = true
         } finally {
             holdChat.set(false)
         }
