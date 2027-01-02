@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -660,7 +661,7 @@ private fun CodeCard(code: String) {
  * of them draw the same three dots at rest instead of an empty bubble.
  */
 @Composable
-private fun TypingDots() {
+internal fun TypingDots() {
     val context = androidx.compose.ui.platform.LocalContext.current
     // A phone with animations switched off gets dots that sit still, and so does an app that is not
     // in front: a pulse nobody is looking at is only a battery cost.
@@ -676,10 +677,12 @@ private fun TypingDots() {
         }
     }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    var inFront by remember(owner) {
-        mutableStateOf(owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
-    }
+    var inFront by remember(owner) { mutableStateOf(false) }
     DisposableEffect(owner) {
+        // Read the state when the observer is installed, not when the composition was built: an
+        // effect that only listens for the next event misses the resume that already happened, and
+        // that left the dots frozen at rest with the app in the foreground.
+        inFront = owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
         val observer = androidx.lifecycle.LifecycleEventObserver { _, _ ->
             inFront = owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
         }
@@ -692,9 +695,11 @@ private fun TypingDots() {
             .padding(top = 2.dp)
             .widthIn(max = 320.dp)
             .background(D.surface, RoundedCornerShape(20.dp))
-            .padding(horizontal = 16.dp, vertical = 15.dp)
+            // Snug around the dots rather than the old, roomier box: bigger dots and a tighter gap
+            // want the pill to close in on them, or it reads as padding with dots lost inside it.
+            .padding(horizontal = 12.dp, vertical = 11.dp)
             .testTag("typing"),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for (i in 0 until 3) TypingDot(index = i, animate = animate, scale = scale)
@@ -703,31 +708,35 @@ private fun TypingDots() {
 
 @Composable
 private fun TypingDot(index: Int, animate: Boolean, scale: Float) {
-    // Each dot runs the same pulse, started a beat after the one before it, so the eye reads a
-    // wave across the three rather than a blink.
-    val alpha = if (animate) {
+    // Each dot rises and falls, one after the other, the way a person typing lifts a finger at a
+    // time. Not a brightness wave and not all three together: the vertical position is the motion,
+    // and it is what Ash asked for after watching the first version.
+    val rise = if (animate) {
         val beat = (520 * scale).toInt().coerceIn(120, 4_000)
         val transition = rememberInfiniteTransition(label = "typing")
-        val a by transition.animateFloat(
-            initialValue = 0.28f,
+        val y by transition.animateFloat(
+            initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = beat, easing = LinearEasing),
+                animation = tween(durationMillis = beat / 2, easing = LinearEasing),
                 repeatMode = RepeatMode.Reverse,
                 initialStartOffset = StartOffset(index * (beat / 3)),
             ),
-            label = "typing-dot",
+            label = "typing-dot-rise",
         )
-        a
+        y
     } else {
-        // At rest the three dots are the same weight, evenly spaced: a deliberate ellipsis.
-        0.55f
+        0f
     }
+    // A gentle lift - about the height of the dot itself - so it reads as waiting rather than as a
+    // loading spinner. The others rest at the baseline while one is up.
+    val lift = androidx.compose.ui.unit.Dp(-5f * rise)
     Box(
         modifier = Modifier
-            .size(7.dp)
+            .offset(y = lift)
+            .size(10.dp)
             .clip(CircleShape)
-            .background(D.ink3.copy(alpha = alpha)),
+            .background(D.ink3.copy(alpha = 0.55f + 0.45f * rise)),
     )
 }
 

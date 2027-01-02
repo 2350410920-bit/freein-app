@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -487,18 +489,17 @@ class AgentFlowTest {
                 "the word thinking is still on the screen while a turn runs",
                 compose.onAllNodesWithText("thinking", substring = true).fetchSemanticsNodes().isEmpty(),
             )
-            // The test clock does not advance on its own, so a sleeping test would photograph the
-            // same frame three times and prove nothing about the sequence. The clock is stepped by
-            // hand here: the dots run a 520ms beat with a third of it between them, so 170ms lands
-            // each shot on the next dot.
-            compose.mainClock.autoAdvance = false
-            compose.mainClock.advanceTimeBy(60)
+            // An infinite animation does not advance under the test clock: three screenshots taken
+            // here are three photographs of one phase, which is exactly what an earlier version of
+            // this test proved by accident. The frames are still taken because the bubble's place,
+            // size and colour are what they check; the MOTION is captured from the real app in
+            // ci/emulator.sh through TypingPreview, where nothing is paused.
             shot("82-typing-a")
-            compose.mainClock.advanceTimeBy(170)
+            Thread.sleep(200)
             shot("82-typing-b")
-            compose.mainClock.advanceTimeBy(170)
+            Thread.sleep(200)
             shot("82-typing-c")
-            compose.mainClock.autoAdvance = true
+            Thread.sleep(6_000)
         } finally {
             holdChat.set(false)
         }
@@ -809,6 +810,24 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("login-google").fetchSemanticsNodes().isEmpty(),
         )
         shot("9b-session-opens-app")
+    }
+
+    /**
+     * The mean brightness of the indicator bubble, read off the screen rather than inferred. Two
+     * phases of the wave have to differ here, or the animation is not running.
+     */
+    private fun dotBrightness(): Double {
+        val image = compose.onNodeWithTag("typing").captureToImage().toPixelMap()
+        var sum = 0.0
+        var n = 0
+        for (y in 0 until image.height) {
+            for (x in 0 until image.width) {
+                val c = image[x, y]
+                sum += (c.red + c.green + c.blue) / 3.0
+                n++
+            }
+        }
+        return if (n == 0) 0.0 else sum / n
     }
 
     @After
