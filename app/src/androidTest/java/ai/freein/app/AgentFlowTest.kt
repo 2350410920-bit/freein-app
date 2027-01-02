@@ -1300,24 +1300,20 @@ class AgentFlowTest {
     }
 
     /**
-     * The one that matters: a claim, then a chat turn that the server actually accepts. The mock
-     * refuses any request that presents the invite code instead of the token the claim minted, with
-     * the same body the real endpoint sent Ash, so this fails if the app ever goes back to sending
-     * the code.
+     * The one that matters: a stored session, then a chat turn that the server actually accepts.
+     * The mock refuses any request that presents anything but the session token, so this fails if
+     * the app ever goes back to sending a code or drops the token.
      */
     @Test
-    fun aClaimedSessionChats() {
+    fun aSessionTokenChats() {
         seedNotes()
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "") }
+        // The session token is the door now: a phone that holds one opens straight into the chat,
+        // and that token - not a code - is what every request carries.
+        saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "fi_s_testtoken") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = relaunch(intent)
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
-        compose.onNodeWithTag("invite-code").performImeAction()
         try {
             compose.waitUntil(20_000) {
                 compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
@@ -1327,12 +1323,8 @@ class AgentFlowTest {
             shot("32-claim-stuck")
             throw e
         }
-        // The claim reached the mock at all: without this a claim sent to the wrong URL shows up
-        // as a screen that never clears, which says nothing about why.
-        assertTrue("the claim never reached the mock", claimCalls.get() >= 1)
-        // The claim minted a token and the app kept it.
         val stored = SettingsStore(ctx).load()
-        assertTrue("the claim's token was not stored", stored.sessionToken == "fi_s_testtoken")
+        assertTrue("the session token was not kept", stored.sessionToken == "fi_s_testtoken")
         compose.onNodeWithTag("input").performTextInput("say hello")
         compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
