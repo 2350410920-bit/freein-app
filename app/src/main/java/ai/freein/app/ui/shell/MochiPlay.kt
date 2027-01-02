@@ -637,6 +637,7 @@ class MochiPlayer internal constructor() {
             stageJob = scope.launch {
                 request(IdleBeat(MochiBeat.Spin))
                 bubble = EGG_LINE
+                MochiTrace.say("egg line up: ${bubble}")
                 delay(2_600L)
                 // Only take the line down if it is still this beat's: whatever else is on screen by
                 // then belongs to someone else.
