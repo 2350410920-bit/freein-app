@@ -85,7 +85,10 @@ $A exec-out screencap -p > shots/login-still.png || true
 # Ten bursts, not five: the pool picks a behaviour every one to three and a half seconds, so five
 # bursts over twenty seconds caught only three of them unambiguously. A minute of bursts gives the
 # frame set enough to name six or more.
+mkdir -p shots
+: > shots/lb-times.txt
 for b in 1 2 3 4 5 6 7 8 9 10; do
+  echo "$($A shell date +%s%3N) lb$b-start" >> shots/lb-times.txt
   $A shell "for i in 1 2 3 4 5 6 7 8 9 10 11 12; do screencap -p /sdcard/lb$b-\$i.png; sleep 0.1; done"
   sleep 3
 done
@@ -97,11 +100,14 @@ echo "== login frames: $(ls shots/lb*.png 2>/dev/null | wc -l)"
 # The character's scenes. A fall comes every three to six minutes, so the page takes a debug extra
 # that plays one scene a second after it opens: same composable, same clock, no test-only drawing.
 echo "=== mascot scenes: greet, walk, fall, and a tap that gets it up"
+mkdir -p shots
+: > shots/scene-times.txt
 for scene in greet walk quarter side back; do
   $A shell am force-stop ai.freein.app
   $A shell am start -n ai.freein.app/.MainActivity --ez loginPreview true --es loginScene $scene >/dev/null || true
   sleep 1
   for i in 1 2 3 4 5 6 7 8; do
+    echo "$($A shell date +%s%3N) scene-$scene-$i" >> shots/scene-times.txt
     $A exec-out screencap -p > "shots/scene-$scene-$i.png" || true
     sleep 0.35
   done
@@ -138,6 +144,27 @@ for i in $(seq 25 32); do
 done
 $A shell am force-stop ai.freein.app
 echo "== scene frames: $(ls shots/scene-*.png 2>/dev/null | wc -l)"
+
+# One unedited session: the page as a stranger meets it, nothing forced. The frames say what it did;
+# the app's own log, in the same clock as the frame timestamps, says why each change happened.
+echo "=== an unedited session"
+$A shell am force-stop ai.freein.app
+$A logcat -c || true
+$A logcat -v epoch -s freein-mascot:I > shots/session-log.txt 2>&1 &
+LOGPID=$!
+$A shell am start -n ai.freein.app/.MainActivity --ez loginPreview true >/dev/null || true
+sleep 2
+: > shots/session-times.txt
+for i in $(seq 1 90); do
+  echo "$($A shell date +%s%3N) session-$i" >> shots/session-times.txt
+  $A exec-out screencap -p > "shots/session-$i.png" || true
+  sleep 0.1
+done
+kill $LOGPID 2>/dev/null || true
+sleep 1
+$A shell am force-stop ai.freein.app
+echo "== session frames: $(ls shots/session-*.png 2>/dev/null | wc -l), log lines: $(wc -l < shots/session-log.txt 2>/dev/null || echo 0)"
+head -5 shots/session-log.txt 2>/dev/null || true
 
 # The same page with the phone's animations off. Nothing may move, and a tap must still change the
 # face: six frames a third of a second apart, and they should be identical. Measured rather than

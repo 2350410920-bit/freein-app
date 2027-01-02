@@ -100,6 +100,22 @@ private class TouchBeat(val beat: MochiTouch) : Beat {
 enum class MochiStage { Idle, Greet, WalkHop, Fall, Struggle, Down, GetUp }
 
 /**
+ * Debug builds write every state change, with the thing that caused it, to logcat under one tag.
+ * A capture can then be labelled by what actually happened rather than by what the frames look like:
+ * the frames say where it is, this says why. Silent in a release build.
+ */
+internal object MochiTrace {
+    private val on = ai.freein.app.BuildConfig.DEBUG
+    private val tag = "freein-mascot"
+    fun say(what: String) {
+        if (!on) return
+        // A JVM unit test has no android.util.Log behind it; the trace is evidence, never a reason
+        // for the app to fail, so a missing log sink is swallowed.
+        runCatching { android.util.Log.i(tag, what) }
+    }
+}
+
+/**
  * What the page is doing, as the mascot sees it. The character reacts to these rather than to a
  * clock: a sign-in that is waiting and one that failed are two different things, and a mascot that
  * answers them the same way is furniture.
@@ -167,7 +183,15 @@ class MochiPlayer internal constructor() {
     internal var face by mutableStateOf(MochiState.Idle)
 
     /** Which scene is running. Idle means the beat pool has it. */
-    internal var stage by mutableStateOf(MochiStage.Idle)
+    private val stageState = mutableStateOf(MochiStage.Idle)
+    internal var stage: MochiStage
+        get() = stageState.value
+        private set(value) {
+            if (value != stageState.value) {
+                MochiTrace.say("stage=$value")
+                stageState.value = value
+            }
+        }
 
     /** The speech bubble's text, or null when there is no bubble. Drawn outside the layout. */
     internal var bubble by mutableStateOf<String?>(null)
@@ -236,10 +260,6 @@ class MochiPlayer internal constructor() {
     /** Radians of travel per second the eyes can manage: a look, not a snap. */
     private val gazeEaseMs = 190L
 
-    /**
-     * Look towards [dx], [dy] (already normalised to -1..1). Eased over about 190 ms, and clamped to
-     * the unit circle so a corner of the screen cannot push the pupil past the eye.
-     */
     /**
      * Look towards [dx], [dy]. [fast] is the difference between a glance and an eye movement: an
      * idle saccade is a jump of a few tens of milliseconds and then a hold, not a slide. A look
@@ -376,6 +396,7 @@ class MochiPlayer internal constructor() {
     /** Walking in place: two or three short hops from the pool, then back to whatever it was doing. */
     internal fun walkHop(scope: CoroutineScope) {
         if (!motionEnabled || stage != MochiStage.Idle) return
+        MochiTrace.say("cause=idle-pool walk-hop")
         stageJob = scope.launch {
             stage = MochiStage.WalkHop
             repeat(2 + random.nextInt(2)) {
@@ -392,6 +413,7 @@ class MochiPlayer internal constructor() {
      */
     internal fun greet(scope: CoroutineScope) {
         if (!motionEnabled || stage != MochiStage.Idle) return
+        MochiTrace.say("cause=first-visit greeting")
         stageJob = scope.launch {
             stage = MochiStage.Greet
             request(TouchBeat(MochiTouch.TapHappy))
@@ -408,6 +430,7 @@ class MochiPlayer internal constructor() {
      */
     internal fun fallOver(scope: CoroutineScope) {
         if (!motionEnabled || stage != MochiStage.Idle) return
+        MochiTrace.say("cause=idle-pool rare: the fall")
         stageJob = scope.launch {
             stage = MochiStage.Fall
             face = MochiState.Surprised
@@ -452,6 +475,7 @@ class MochiPlayer internal constructor() {
     /** A tap while it is down: it gets up now rather than waiting out the timer. */
     internal fun wakeIfDown(): Boolean {
         if (stage != MochiStage.Down && stage != MochiStage.Struggle) return false
+        MochiTrace.say("cause=tap while down")
         wakeup.trySend(Unit)
         return true
     }
@@ -463,6 +487,7 @@ class MochiPlayer internal constructor() {
         // Mostly small movements with the odd wider glance, never past the edge of the eye.
         val x = (random.nextFloat() * 2f - 1f) * 0.75f
         val y = (random.nextFloat() * 2f - 1f) * 0.55f
+        MochiTrace.say("saccade x=%.2f y=%.2f".format(x, y))
         // A jump, not a slide: this is the reflex one, and it is what makes the eyes read as alive.
         lookAt(x, y, scope, fast = true)
     }
