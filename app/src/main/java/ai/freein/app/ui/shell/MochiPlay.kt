@@ -115,6 +115,12 @@ private val IDLE_POOL = MochiBeat.values().filter { it != MochiBeat.Blink && it 
 /** How far the eyes travel at full gaze, in viewbox units. The eye is ~13 units wide. */
 private const val GAZE_RANGE = 2.6f
 
+/** Degrees of head tilt at a full sideways glance. Small on purpose: this is a look, not a swoon. */
+private const val GAZE_TILT_DEGREES = 3.5f
+
+/** How far past the facing a turn goes before it settles, as a fraction of the distance. */
+private const val TURN_OVERSHOOT = 0.06f
+
 /** How far over it goes at a full fall, in degrees. Not quite flat: flat reads as broken. */
 private const val FALL_ANGLE = 86f
 
@@ -266,15 +272,11 @@ class MochiPlayer internal constructor() {
         turnJob = scope.launch {
             val fromTurn = turn.floatValue
             val fromBack = back.floatValue
-            val start = System.nanoTime()
-            while (true) {
-                val u = ((System.nanoTime() - start) / 1_000_000f / TURN_EASE_MS).coerceIn(0f, 1f)
-                val e = u * u * (3f - 2f * u)
-                turn.floatValue = fromTurn + (targetTurn - fromTurn) * e
-                back.floatValue = fromBack + (targetBack - fromBack) * e
-                if (u >= 1f) break
-                withFrameNanos { }
-            }
+            // Two beats, not one: it goes a little past the facing it wants and settles back onto it.
+            // A turn that stops dead on its mark is the thing that reads as mechanical.
+            val overshoot = targetTurn + (targetTurn - fromTurn) * TURN_OVERSHOOT
+            easeTurn(fromTurn, overshoot, TURN_EASE_MS * 0.7f, fromBack, targetBack)
+            easeTurn(overshoot, targetTurn, TURN_EASE_MS * 0.3f, targetBack, targetBack)
         }
     }
 
@@ -372,6 +374,21 @@ class MochiPlayer internal constructor() {
             setFall(0f)
             stage = MochiStage.Idle
         }
+    }
+
+    /** One eased leg of a turn, for both channels at once. */
+    private suspend fun easeTurn(fromTurn: Float, toTurn: Float, ms: Float, fromBack: Float, toBack: Float) {
+        val start = System.nanoTime()
+        while (true) {
+            val u = ((System.nanoTime() - start) / 1_000_000f / ms).coerceIn(0f, 1f)
+            val e = u * u * (3f - 2f * u)
+            turn.floatValue = fromTurn + (toTurn - fromTurn) * e
+            back.floatValue = fromBack + (toBack - fromBack) * e
+            if (u >= 1f) break
+            withFrameNanos { }
+        }
+        turn.floatValue = toTurn
+        back.floatValue = toBack
     }
 
     /** A tap while it is down: it gets up now rather than waiting out the timer. */
@@ -571,7 +588,12 @@ fun MochiPlay(
                 back = player.back.floatValue,
                 // A fall is the body going over: rotation about the low pivot plus a drop, both
                 // driven by the same number so they cannot disagree.
-                rot = posed.rot + player.fallRot.floatValue,
+                //
+                // The head also leans a little toward whatever it is looking at. A few degrees is the
+                // whole difference between a face that turns its eyes and one that turns its head to
+                // look at you.
+                rot = posed.rot + player.fallRot.floatValue +
+                    player.gazeX.floatValue * GAZE_TILT_DEGREES,
                 ty = posed.ty + player.fallTY.floatValue,
             ),
             showOutline = false,
