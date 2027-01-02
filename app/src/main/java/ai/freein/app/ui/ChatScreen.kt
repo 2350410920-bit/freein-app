@@ -262,7 +262,12 @@ fun ChatScreen(
                 // conversation: two questions is the floor. Before this it was drawn under every
                 // assistant bubble, so a turn that said "let me look" before answering carried two
                 // of them, which reads as more advertising than conversation.
-                val adsAllowed = sponsorLineAllowed(state.messages.count { it.role == "user" })
+                // Counted up to and including this answer's own turn, not over the whole
+                // conversation: otherwise asking a second question puts a sponsor line under the
+                // first answer as well, which is more advertising than the person has earned and
+                // not what the floor was for.
+                fun adsAllowedAt(index: Int): Boolean =
+                    sponsorLineAllowed(state.messages.take(index + 1).count { it.role == "user" })
                 // More of this conversation is on the server than has been fetched. The way to it is
                 // a line at the top rather than loading as you scroll: fetching should be something
                 // the person asks for, not something that happens to them while they read.
@@ -291,7 +296,7 @@ fun ChatScreen(
                         !message.stopped &&
                         message.text.isNotBlank() &&
                         isTurnTail &&
-                        adsAllowed &&
+                        adsAllowedAt(index) &&
                         (index != lastAnswerIndex || turnFinished)
                     MessageBubble(
                         message,

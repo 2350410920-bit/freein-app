@@ -1547,6 +1547,14 @@ class AgentFlowTest {
             "last line of the long answer",
             "93-bubble-long",
         )
+        // A sponsor line belongs to an answer whose turn already had two questions behind it. The
+        // first answer was one question old when it was written, so it must not grow one later.
+        assertEquals(
+            "only the answer written after the second question may carry a sponsor line",
+            1,
+            compose.onAllNodesWithTag("sponsored").fetchSemanticsNodes().size,
+        )
+
         val screenBounds = compose.onRoot().getBoundsInRoot()
         val screen = (screenBounds.right - screenBounds.left).value
 
