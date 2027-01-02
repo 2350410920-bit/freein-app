@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.freein.app.ui.Freein
 import ai.freein.app.ui.Manrope
 
 /** The privacy page the consent sentence points at. One place, so the words and the link cannot drift. */
