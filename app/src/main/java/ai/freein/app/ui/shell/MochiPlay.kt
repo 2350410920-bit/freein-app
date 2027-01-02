@@ -118,8 +118,15 @@ private const val GAZE_RANGE = 2.6f
 /** How far over it goes at a full fall, in degrees. Not quite flat: flat reads as broken. */
 private const val FALL_ANGLE = 86f
 
-/** How far the body drops as it goes over, in viewbox units per degree. */
-private const val FALL_DROP = 0.42f
+/**
+ * How far the body drops as it goes over, in viewbox units per degree.
+ *
+ * Zero, and that is deliberate. The rotation is about a pivot low in the body, so the body tips over
+ * its own base and stays inside its box; adding a drop on top swung it 218px down the page in the
+ * captures, where it lay across the wordmark. A mascot that falls on the logo is not cute, it is a
+ * layout bug.
+ */
+private const val FALL_DROP = 0f
 
 /**
  * How long a turn takes, in milliseconds. Fast enough to read as a movement, slow enough to see.
