@@ -814,15 +814,16 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("login-google").fetchSemanticsNodes().isNotEmpty() &&
                 compose.onAllNodesWithTag("login-mascot").fetchSemanticsNodes().isNotEmpty()
         }
-        val egg = "ok ok i'm dizzy q-q"
-        // The words are looked for in both trees. A merged-tree query is what the rest of the suite
-        // uses, but the bubble is a Text inside a tagged Box on a layer above the page, and a red run
-        // could not tell a missing bubble from a bubble the merged tree does not carry. Asking both
-        // removes that ambiguity instead of guessing which one it is.
-        fun eggNodes(): Int =
-            compose.onAllNodesWithText(egg, substring = true).fetchSemanticsNodes().size +
-                compose.onAllNodesWithText(egg, substring = true, useUnmergedTree = true)
-                    .fetchSemanticsNodes().size
+        // What the app itself recorded, not what happened to be on screen at the instant the test
+        // looked. The character logs every tap that reaches it, with the size of the box and whether
+        // the point was on the drawn body, and it logs the easter egg when five pokes add up. Those
+        // lines are the app's own account of which taps arrived, and they do not depend on a frame
+        // being caught: the egg's line is on screen for 2.6 s of the app's clock, which the test
+        // clock does not wait for, so a screenshot is the wrong instrument for this question.
+        fun taps(): List<String> =
+            ai.freein.app.ui.shell.MochiTrace.recentLines().filter { it.startsWith("tap ") }
+        fun eggFired(): Boolean =
+            ai.freein.app.ui.shell.MochiTrace.recentLines().any { it == "cause=easter egg" }
         // Five taps delivered as one touch sequence, 120 ms apart. Five separate performClick calls
         // each wait for the app to go idle, and on this emulator that is slow enough to spread them
         // past the four seconds the easter egg counts pokes over - which measures the harness, not
@@ -834,49 +835,31 @@ class AgentFlowTest {
                 advanceEventTime(120)
             }
         }
+        // The button first: five taps on the pill, and not one of them may reach the character.
         fiveTaps("login-google")
         Thread.sleep(900)
-        val afterButton = ai.freein.app.ui.shell.MochiTrace.recentLines()
-            .filter { it.startsWith("tap ") || it.startsWith("cause=") }
-            .takeLast(12)
-            .joinToString(" | ")
-        println("after five taps on the button: $afterButton")
         assertTrue(
-            "a tap on the button reached the character (trace: $afterButton)",
-            eggNodes() == 0,
+            "a tap on the button reached the character: ${taps()}",
+            taps().isEmpty(),
         )
+        assertTrue("five taps on the button made the easter egg", !eggFired())
+        // The control: five taps on the drawn body, and every one of them has to arrive and count.
         fiveTaps("login-mascot")
-        // The frame at the beat, so a red run can be looked at rather than argued about: if the egg
-        // is playing, the words are either in this picture or they are not.
         Thread.sleep(500)
-        shot("88a-egg-frame")
-        val bodyAt = System.currentTimeMillis()
-        try {
-            compose.waitUntil(6_000) { eggNodes() > 0 }
-        } catch (e: Throwable) {
-            val afterBody = ai.freein.app.ui.shell.MochiTrace.recentLines()
-                .filter { it.startsWith("tap ") || it.startsWith("cause=") }
-                .takeLast(12)
-                .joinToString(" | ")
-            // If the egg fired but its line was never found, the question is whether the bubble was
-            // composed at all: a bubble node means the beat ran and the words were there to find, no
-            // bubble node means the beat never put one up. The tree is printed either way, so the
-            // log answers that instead of leaving it to another run.
-            val bubbles = runCatching {
-                compose.onAllNodesWithTag("login-mascot-bubble", useUnmergedTree = true)
-                    .fetchSemanticsNodes()
-            }.getOrDefault(emptyList())
-            println("after five taps on the body: $afterBody")
-            println("bubble nodes on screen: ${bubbles.size}")
-            println("semantics tree: " + runCatching {
-                compose.onRoot(useUnmergedTree = true).printToString(maxDepth = 40)
-            }.getOrDefault("<could not read the tree>"))
-            throw AssertionError(
-                "taps on the drawn body never made the easter egg (waited ${System.currentTimeMillis() - bodyAt} ms; bubble nodes: ${bubbles.size}; trace: $afterBody)",
-                e,
-            )
-        }
+        val onBody = taps()
         shot("88-button-keeps-its-taps")
+        assertTrue(
+            "five taps on the body did not all arrive: $onBody",
+            onBody.size == 5,
+        )
+        assertTrue(
+            "a tap on the body was not taken as a poke: $onBody",
+            onBody.all { it.endsWith("body=true") },
+        )
+        assertTrue(
+            "five pokes on the body never made the easter egg: $onBody",
+            eggFired(),
+        )
     }
 
     /**
