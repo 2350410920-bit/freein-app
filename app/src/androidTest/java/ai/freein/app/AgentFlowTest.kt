@@ -1515,7 +1515,9 @@ class AgentFlowTest {
             // The bubble settles as the answer streams in; measure the finished one.
             compose.waitForIdle()
             Thread.sleep(600)
-            val width = compose.onAllNodesWithTag("answer").onLast().getBoundsInRoot().width.value
+            // The bubble's own bounds, measured on the screen rather than guessed from the layout.
+            val bounds = compose.onAllNodesWithTag("answer").onLast().getBoundsInRoot()
+            val width = (bounds.right - bounds.left).value
             shot(frame)
             return width
         }
@@ -1536,7 +1538,8 @@ class AgentFlowTest {
             "last line of the long answer",
             "93-bubble-long",
         )
-        val screen = compose.onRoot().getBoundsInRoot().width.value
+        val screenBounds = compose.onRoot().getBoundsInRoot()
+        val screen = (screenBounds.right - screenBounds.left).value
 
         assertTrue("a one-word answer is as wide as a paragraph ($oneWord vs $medium)", oneWord < medium)
         assertTrue("a medium answer is as wide as a long one ($medium vs $long)", medium < long)
