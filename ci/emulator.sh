@@ -105,7 +105,9 @@ mkdir -p shots
 for scene in greet walk poke egg quarter side back; do
   $A shell am force-stop ai.freein.app
   $A shell am start -n ai.freein.app/.MainActivity --ez loginPreview true --es loginScene $scene >/dev/null || true
-  sleep 1
+  # A cold start after force-stop needs more than a second: at one second the first two shots were
+  # the status bar over a black page, with the character not drawn yet.
+  sleep 2.5
   for i in 1 2 3 4 5 6 7 8; do
     echo "$($A shell date +%s%3N) scene-$scene-$i" >> shots/scene-times.txt
     $A exec-out screencap -p > "shots/scene-$scene-$i.png" || true

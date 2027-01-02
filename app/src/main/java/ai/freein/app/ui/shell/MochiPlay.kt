@@ -95,8 +95,16 @@ private class TouchBeat(val beat: MochiTouch) : Beat {
  * A poke: the body is pushed away from the finger and springs back, and the face it pulls is
  * whatever the player picked for this one - shy, squinting or dizzy - so no two pokes look alike.
  */
-private class PokeBeat(override val face: MochiState, val fromLeft: Boolean) : Beat {
-    override val seconds: Float = 0.62f
+private class PokeBeat(
+    override val face: MochiState,
+    val fromLeft: Boolean,
+    /**
+     * How much longer than life this one runs. Always 1 in the app; the capture path stretches it so
+     * a photograph taken every third of a second can actually land inside the flinch.
+     */
+    val stretch: Float = 1f,
+) : Beat {
+    override val seconds: Float = 0.62f * stretch
 }
 
 /**
@@ -540,7 +548,7 @@ class MochiPlayer internal constructor() {
      * Something poked it. The body is pushed away from the side the finger came from, springs back
      * with one overshoot, and the face is one of three picked at random.
      */
-    fun poke(fromLeft: Boolean, scope: CoroutineScope): Boolean {
+    fun poke(fromLeft: Boolean, scope: CoroutineScope, stretch: Float = 1f): Boolean {
         // Five pokes in a row and it stops flinching: it puffs up, spins once, says so, and settles.
         // The window is what stops a slow, absent-minded poke over a minute from adding up to it.
         val now = System.currentTimeMillis()
@@ -565,7 +573,7 @@ class MochiPlayer internal constructor() {
             else -> MochiState.Dizzy
         }
         MochiTrace.say("cause=poke face=$face")
-        request(PokeBeat(face, fromLeft))
+        request(PokeBeat(face, fromLeft, stretch))
         return false
     }
 
@@ -680,8 +688,8 @@ fun MochiPlay(
                     // faces it pulls. Debug only, like every other name in this list.
                     "poke" -> {
                         repeat(4) {
-                            player.poke(fromLeft = it % 2 == 0, driver)
-                            delay(900L)
+                            player.poke(fromLeft = it % 2 == 0, scope = driver, stretch = 6f)
+                            delay(4_200L)
                         }
                     }
                     // Five quick pokes, so the easter egg and its line can be photographed.
@@ -829,19 +837,20 @@ private fun beatPose(beat: Beat?, base: MochiPose, t: Float): MochiPose {
         // Pushed away from the finger, then a damped spring back: one overshoot, then still. The
         // sign flips with the side the finger came from, so a poke from the left pushes it right.
         val side = if (poke.fromLeft) 1f else -1f
-        val push = if (t < 0.08f) {
-            t / 0.08f
+        val pt = t / poke.stretch
+        val push = if (pt < 0.08f) {
+            pt / 0.08f
         } else {
-            val w = t - 0.08f
+            val w = pt - 0.08f
             exp(-7f * w) * cos(15f * w)
         }
         tx += side * 5.0f * push
         rot += -side * 1.8f * push
-        val squash = if (t < 0.08f) 0f else exp(-7f * (t - 0.08f)) * cos(15f * (t - 0.08f))
+        val squash = if (pt < 0.08f) 0f else exp(-7f * (pt - 0.08f)) * cos(15f * (pt - 0.08f))
         sy += 0.10f * squash
         sx -= 0.08f * squash
         // a small hop off the ground with the push
-        ty -= 3.0f * exp(-9f * t) * abs(sin(11f * t))
+        ty -= 3.0f * exp(-9f * pt) * abs(sin(11f * pt))
     }
     if (idle != null) when (idle.beat) {
         MochiBeat.Blink -> eye = blinkAt(t, 0f)
