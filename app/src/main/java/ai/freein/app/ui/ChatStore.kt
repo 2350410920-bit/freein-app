@@ -29,6 +29,8 @@ data class StoredMessage(
     val stopped: Boolean = false,
     /** The server has this message. Kept here so a relaunch does not send it a second time. */
     val synced: Boolean = false,
+    /** When it was said, in seconds. The merged chat orders every thread by this. */
+    val ts: Long = 0L,
 )
 
 @Serializable

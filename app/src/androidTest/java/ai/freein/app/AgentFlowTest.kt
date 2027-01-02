@@ -82,6 +82,9 @@ class AgentFlowTest {
     private val serverHasThread = java.util.concurrent.atomic.AtomicBoolean(false)
     // A conversation long enough to need a second page, for the paging test.
     private val serverHasLongThread = java.util.concurrent.atomic.AtomicBoolean(false)
+    // When set, every answer is this text and no tools are called: the bubble-width test needs
+    // answers of known lengths, not the file-writing turn.
+    private val plainAnswer = java.util.concurrent.atomic.AtomicReference<String?>(null)
 
     @Before
     fun setUp() {
@@ -209,6 +212,14 @@ class AgentFlowTest {
                         .setHeader("Content-Type", "text/event-stream")
                         .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n")
                         .setBodyDelay(15, java.util.concurrent.TimeUnit.SECONDS)
+
+                    path.endsWith("/chat/completions") && plainAnswer.get() != null -> {
+                        val said = plainAnswer.get().orEmpty()
+                        MockResponse()
+                            .setResponseCode(200)
+                            .setHeader("Content-Type", "text/event-stream")
+                            .setBody(sse(textChunk(said)))
+                    }
 
                     path.endsWith("/chat/completions") -> {
                         chatBodies.add(request.body.readUtf8())
@@ -1473,6 +1484,89 @@ class AgentFlowTest {
         assertTrue("the messages fetched from the server were not written to the phone", stored.contains("line 60"))
     }
 
+/**
+     * A bubble is the size of what it says. Three answers of different lengths, measured on the
+     * screen: the short one is narrower than the medium one, the medium narrower than the long one,
+     * and the long one still stops short of the edge so it stays readable.
+     */
+    @Test
+    fun bubblesHugTheirText() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        saveSettings(ctx) {
+            copy(
+                invite = "GOODCD", apiKey = "test-key", name = "",
+                sessionToken = "", autoApprove = true, askWrite = false, askShell = false,
+            )
+        }
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
+            .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
+        scenario = relaunch(intent)
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        fun ask(question: String, answer: String, expect: String, frame: String): Float {
+            plainAnswer.set(answer)
+            compose.onNodeWithTag("input").performTextInput(question)
+            // No BACK to dismiss the keyboard here: on the chat surface BACK is the app's own
+            // "leave the chat" and it took the test back to Home mid-run. The composer carries
+            // imePadding, so the send button is above the keyboard and can be tapped with it up.
+            compose.onNodeWithTag("send").assertIsDisplayed()
+            compose.onNodeWithTag("send").performClick()
+            // If the answer does not arrive, the frame has to show what did, or the next run is a
+            // guess again.
+            val arrived = runCatching { compose.waitUntil(30_000) { scrollToText(expect) } }.isSuccess
+            if (!arrived) {
+                shot("$frame-failed")
+                assertTrue("no answer for \"$question\"", false)
+            }
+            // The bubble settles as the answer streams in; measure the finished one.
+            compose.waitForIdle()
+            Thread.sleep(600)
+            // The bubble's own bounds, measured on the screen rather than guessed from the layout.
+            val bounds = compose.onAllNodesWithTag("answer").onLast().getBoundsInRoot()
+            val width = (bounds.right - bounds.left).value
+            shot(frame)
+            return width
+        }
+
+        val oneWord = ask("one", "Done.", "Done.", "91-bubble-one-word")
+        val medium = ask(
+            "two",
+            // Short enough that it wraps but does not reach the maximum, so it measures a
+            // middle width rather than the cap.
+            "Bread, coffee and oat milk.",
+            "Bread, coffee and oat milk.",
+            "92-bubble-medium",
+        )
+        val long = ask(
+            "three",
+            "Here is the whole list as it stands now. Coffee, oat milk and bread are in it, " +
+                "the milk is the barista one you asked for, and the coffee is the same bag as " +
+                "last time. Nothing was removed. The only change is the bread on the last line, " +
+                "and that is the last line of the long answer.",
+            "last line of the long answer",
+            "93-bubble-long",
+        )
+        // A sponsor line belongs to an answer whose turn already had two questions behind it. The
+        // first answer was one question old when it was written, so it must not grow one later -
+        // and the two answers written after it each carry their own, so there are two here, not
+        // three and not one.
+        assertEquals(
+            "the first answer must not have grown a sponsor line, and each later answer keeps its own",
+            2,
+            compose.onAllNodesWithTag("sponsored").fetchSemanticsNodes().size,
+        )
+
+        val screenBounds = compose.onRoot().getBoundsInRoot()
+        val screen = (screenBounds.right - screenBounds.left).value
+
+        assertTrue("a one-word answer is as wide as a paragraph ($oneWord vs $medium)", oneWord < medium)
+        assertTrue("a medium answer is as wide as a long one ($medium vs $long)", medium < long)
+        assertTrue("a long answer runs to the edge of the screen ($long of $screen)", long < screen * 0.95f)
+    }
+
     private fun relaunch(intent: Intent): ActivityScenario<MainActivity> {
         runCatching { scenario.close() }
         // Let the old activity finish dying before the new one starts. Without this the Compose rule
@@ -1489,10 +1583,13 @@ class AgentFlowTest {
     }
 
     private fun shot(name: String) {
+        // A second run at another screen size writes its own set instead of overwriting the first:
+        // the same frames at two configurations are what proves a layout is not tuned to one phone.
+        val suffix = InstrumentationRegistry.getArguments().getString("frameSuffix").orEmpty()
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "shots")
         dir.mkdirs()
-        FileOutputStream(File(dir, "$name.png")).use { out ->
+        FileOutputStream(File(dir, "$name$suffix.png")).use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
     }

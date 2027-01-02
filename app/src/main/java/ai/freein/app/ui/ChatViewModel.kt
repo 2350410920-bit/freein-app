@@ -66,6 +66,17 @@ data class ApprovalRequest(
     val diff: String? = null,
 )
 
+/**
+ * One message in the merged chat: the message, and the thread it belongs to, so tapping it can
+ * narrow the conversation to that thread.
+ */
+data class MergedMessage(
+    val threadId: String,
+    val title: String,
+    val message: UiMessage,
+    val ts: Long,
+)
+
 /** A conversation on this phone, as Recent lists it: the id is what opens it, the title is what it says. */
 data class RecentThread(
     val id: String,
@@ -91,6 +102,13 @@ data class ChatUiState(
     val recent: List<RecentThread> = emptyList(),
     /** There is more of this conversation on the server than has been fetched yet. */
     val olderAvailable: Boolean = false,
+    /**
+     * The thread the conversation is narrowed to, or null for all of them. There is one
+     * conversation; a thread is a filter over it, not a separate room.
+     */
+    val filter: RecentThread? = null,
+    /** Every thread's messages in time order, for the unfiltered conversation. */
+    val merged: List<MergedMessage> = emptyList(),
 )
 
 class ChatViewModel(
@@ -200,6 +218,9 @@ class ChatViewModel(
         // server. This is the run that closes that gap.
         syncPending()
         refreshRecentFromServer()
+        // The unfiltered conversation is what the app opens on, so it is built before anything is
+        // drawn rather than on the first change.
+        rebuildMerged()
     }
 
     /**
@@ -219,6 +240,7 @@ class ChatViewModel(
                     StoredMessage(
                         id = it.id, turnId = it.turnId, role = it.role, text = it.text,
                         error = it.error, stopped = it.stopped, synced = synced.contains(it.id),
+                        ts = sentAt.getOrPut(it.id) { System.currentTimeMillis() / 1000 },
                     )
                 },
                 activity = s.activity.map {
@@ -234,6 +256,7 @@ class ChatViewModel(
             if (recent != _state.value.recent) {
                 _state.update { it.copy(recent = recent) }
             }
+            rebuildMerged()
         } catch (e: Exception) {
             // Losing the transcript is bad; crashing the chat over it is worse.
         }
@@ -398,6 +421,60 @@ class ChatViewModel(
         }
     }
 
+/**
+     * Rebuilds the unfiltered conversation: every thread's messages in the order they were said,
+     * with the thread each one came from so the screen can narrow to it. The thread that is open is
+     * taken from memory rather than from disk, so an answer still arriving is in the right place.
+     */
+    private fun rebuildMerged() {
+        try {
+            val stored = chats.load().threads
+            val live = _state.value.messages
+            val items = mutableListOf<MergedMessage>()
+            stored.filter { it.id != threadId }.forEach { thread ->
+                thread.messages.forEach { m ->
+                    items += MergedMessage(
+                        threadId = thread.id,
+                        title = thread.title,
+                        message = UiMessage(
+                            id = m.id, turnId = m.turnId, role = m.role, text = m.text,
+                            error = m.error, stopped = m.stopped,
+                        ),
+                        ts = m.ts,
+                    )
+                }
+            }
+            val openTitle = stored.firstOrNull { it.id == threadId }?.title.orEmpty()
+            live.forEach { m ->
+                items += MergedMessage(
+                    threadId = threadId,
+                    title = openTitle,
+                    message = m,
+                    ts = sentAt.getOrPut(m.id) { System.currentTimeMillis() / 1000 },
+                )
+            }
+            val ordered = items.sortedBy { it.ts }
+            if (ordered != _state.value.merged) _state.update { it.copy(merged = ordered) }
+        } catch (e: Exception) {
+            // The conversation on screen matters more than the merged copy of it.
+        }
+    }
+
+    /**
+     * Narrows the conversation to one thread, or widens it to all of them with null. Narrowing also
+     * opens that thread, so what the person types next continues the thread they are looking at
+     * rather than the one they were in before.
+     */
+    fun filterThread(id: String?) {
+        if (id == null) {
+            _state.update { it.copy(filter = null) }
+            return
+        }
+        val known = _state.value.recent.firstOrNull { it.id == id } ?: return
+        _state.update { it.copy(filter = known) }
+        if (id != threadId) openThread(id)
+    }
+
     /** A new chat: the transcript and the model's memory of it both start empty. Files stay. */
     fun newChat() {
         // A turn still in flight belongs to the chat it started in. Left alive it would write its
@@ -409,6 +486,9 @@ class ChatViewModel(
         // loses the old one.
         persist(_state.value)
         threadId = UUID.randomUUID().toString()
+        // A new thread is a new thread: the conversation widens back to everything, and the new
+        // thread is where the next message goes.
+        _state.update { it.copy(filter = null) }
         // The empty chat is the open one from here on, so a relaunch after "New chat" opens a new
         // chat rather than dropping the person back into the thread they just left.
         runCatching { chats.save(chats.load().copy(openThreadId = threadId)) }

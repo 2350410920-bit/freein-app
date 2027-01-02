@@ -262,7 +262,12 @@ fun ChatScreen(
                 // conversation: two questions is the floor. Before this it was drawn under every
                 // assistant bubble, so a turn that said "let me look" before answering carried two
                 // of them, which reads as more advertising than conversation.
-                val adsAllowed = sponsorLineAllowed(state.messages.count { it.role == "user" })
+                // Counted up to and including this answer's own turn, not over the whole
+                // conversation: otherwise asking a second question puts a sponsor line under the
+                // first answer as well, which is more advertising than the person has earned and
+                // not what the floor was for.
+                fun adsAllowedAt(index: Int): Boolean =
+                    sponsorLineAllowed(state.messages.take(index + 1).count { it.role == "user" })
                 // More of this conversation is on the server than has been fetched. The way to it is
                 // a line at the top rather than loading as you scroll: fetching should be something
                 // the person asks for, not something that happens to them while they read.
@@ -291,7 +296,7 @@ fun ChatScreen(
                         !message.stopped &&
                         message.text.isNotBlank() &&
                         isTurnTail &&
-                        adsAllowed &&
+                        adsAllowedAt(index) &&
                         (index != lastAnswerIndex || turnFinished)
                     MessageBubble(
                         message,
@@ -414,8 +419,13 @@ private fun MessageBubble(
         // you can see the edges of next to his message. Errors stay plain: an error is a note from
         // the app, not something the assistant said.
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-            val text = if (message.text.isEmpty()) "…" else message.text
-            if (message.error) {
+            // Nothing is drawn for an answer that has not said anything yet. An empty bubble with
+            // three dots in it reads as a stalled screen; the status line below says what is
+            // happening, so that is the only thing on the page until the first word arrives.
+            val text = message.text
+            if (text.isBlank() && !message.error) {
+                // draw nothing
+            } else if (message.error) {
                 Text(
                     text = text,
                     color = textColor,
@@ -426,7 +436,11 @@ private fun MessageBubble(
             } else {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        // The bubble is the size of what it says, up to most of the screen - the
+                        // same rule his own messages follow, so a two-word answer looks like two
+                        // words and a paragraph wraps. Full-bleed bubbles made every answer look
+                        // like the same block of text.
+                        .widthIn(max = 320.dp)
                         .background(D.surface, RoundedCornerShape(20.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                         .testTag("answer"),
@@ -472,7 +486,7 @@ private fun MessageBubble(
         ) {
             SelectionContainer {
                 Text(
-                    text = if (message.text.isEmpty()) "…" else message.text,
+                    text = message.text,
                     color = textColor,
                     fontSize = 15.sp,
                     lineHeight = 21.sp,
