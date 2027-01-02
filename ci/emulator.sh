@@ -59,6 +59,20 @@ $A pull /sdcard/typing.mp4 shots/typing.mp4 >/dev/null 2>&1 || echo "== no recor
 echo "== screenrecord said: $(cat screenrecord.txt | tr '\n' ' ' | head -c 400)"
 ls -l shots/typing.mp4 2>/dev/null || true
 
+# The motion itself: the real composable in the real app, with nothing paused. Six screencaps a few
+# hundred milliseconds apart, which are assembled into a short video afterwards; screenrecord writes
+# nothing on this emulator, pinned size or not.
+echo "=== typing indicator: real-time frames"
+$A shell am force-stop ai.freein.app
+$A shell am start -n ai.freein.app/.MainActivity --ez typingPreview true >/dev/null || true
+sleep 3
+for i in 1 2 3 4 5 6 7 8; do
+  $A exec-out screencap -p > "shots/typing-t$i.png" 2>/dev/null || true
+  sleep 0.15
+done
+ls -l shots/typing-t*.png 2>/dev/null | head -8
+$A shell am force-stop ai.freein.app
+
 # Pull whatever the tests wrote. This used to be a fixed list of names, which silently dropped
 # every new frame - the one taken at the moment a test failed included.
 mkdir -p shots

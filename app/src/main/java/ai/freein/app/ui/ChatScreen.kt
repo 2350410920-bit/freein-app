@@ -608,7 +608,7 @@ private fun CodeCard(code: String) {
  * of them draw the same three dots at rest instead of an empty bubble.
  */
 @Composable
-private fun TypingDots() {
+internal fun TypingDots() {
     val context = androidx.compose.ui.platform.LocalContext.current
     // A phone with animations switched off gets dots that sit still, and so does an app that is not
     // in front: a pulse nobody is looking at is only a battery cost.

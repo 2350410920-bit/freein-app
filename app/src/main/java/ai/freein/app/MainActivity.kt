@@ -43,7 +43,16 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        // A preview of the typing indicator, for capturing the motion: an infinite animation does
+        // not advance under the test clock, so a Compose test can only photograph one phase. This
+        // path draws the real composable in the real app and exits immediately, so a device can
+        // record or screencap it. Debug builds only, and nothing else in the app can reach it.
+        val typingPreview = BuildConfig.DEBUG && intent.getBooleanExtra("typingPreview", false)
         setContent {
+            if (typingPreview) {
+                ai.freein.app.ui.shell.TypingPreview()
+                return@setContent
+            }
             var dark by rememberSaveable { mutableStateOf(true) }
             var settings by remember { mutableStateOf(store.load()) }
             // The bars are transparent over our own background, so their icons have to follow the
