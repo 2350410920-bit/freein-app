@@ -19,6 +19,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -86,6 +89,14 @@ private class IdleBeat(val beat: MochiBeat) : Beat {
 private class TouchBeat(val beat: MochiTouch) : Beat {
     override val face: MochiState get() = beat.face
     override val seconds: Float get() = beat.seconds
+}
+
+/**
+ * A poke: the body is pushed away from the finger and springs back, and the face it pulls is
+ * whatever the player picked for this one - shy, squinting or dizzy - so no two pokes look alike.
+ */
+private class PokeBeat(override val face: MochiState, val fromLeft: Boolean) : Beat {
+    override val seconds: Float = 0.62f
 }
 
 /**
@@ -517,6 +528,20 @@ class MochiPlayer internal constructor() {
         request(TouchBeat(beat))
     }
 
+    /**
+     * Something poked it. The body is pushed away from the side the finger came from, springs back
+     * with one overshoot, and the face is one of three picked at random.
+     */
+    fun poke(fromLeft: Boolean) {
+        val face = when (random.nextInt(3)) {
+            0 -> MochiState.Shy
+            1 -> MochiState.Squint
+            else -> MochiState.Dizzy
+        }
+        MochiTrace.say("cause=poke face=$face")
+        request(PokeBeat(face, fromLeft))
+    }
+
     /** The blink clock fired: play one, and sometimes two. */
     internal fun requestBlink() {
         if (!motionEnabled) return
@@ -753,6 +778,25 @@ private fun beatPose(beat: Beat?, base: MochiPose, t: Float): MochiPose {
 
     val idle = beat as? IdleBeat
     val touch = beat as? TouchBeat
+    val poke = beat as? PokeBeat
+    if (poke != null) {
+        // Pushed away from the finger, then a damped spring back: one overshoot, then still. The
+        // sign flips with the side the finger came from, so a poke from the left pushes it right.
+        val side = if (poke.fromLeft) 1f else -1f
+        val push = if (t < 0.08f) {
+            t / 0.08f
+        } else {
+            val w = t - 0.08f
+            exp(-7f * w) * cos(15f * w)
+        }
+        tx += side * 5.0f * push
+        rot += -side * 1.8f * push
+        val squash = if (t < 0.08f) 0f else exp(-7f * (t - 0.08f)) * cos(15f * (t - 0.08f))
+        sy += 0.10f * squash
+        sx -= 0.08f * squash
+        // a small hop off the ground with the push
+        ty -= 3.0f * exp(-9f * t) * abs(sin(11f * t))
+    }
     if (idle != null) when (idle.beat) {
         MochiBeat.Blink -> eye = blinkAt(t, 0f)
         MochiBeat.BlinkTwice -> eye = minOf(blinkAt(t, 0f), blinkAt(t, 0.34f))

@@ -109,6 +109,7 @@ fun LoginScreen(
             // sheet covers the screen. The box is a fixed size, so nothing it does moves the layout
             // and nothing it does can reach the button.
             val motion = animationsAllowed()
+            val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
             val player = rememberMochiPlayer()
             val scope = rememberCoroutineScope()
             Box(
@@ -126,11 +127,25 @@ fun LoginScreen(
                             val w = size.width.toFloat()
                             val h = size.height.toFloat()
                             val cx = w / 2f
-                            // Away from the middle counts as "near it": the mascot notices the hand
-                            // rather than taking it as a poke.
-                            val near = kotlin.math.abs(at.x - cx) > w * 0.30f || at.y > h * 0.74f
+                            // The target is the body itself, not the box around it: a tap on the
+                            // drawn body is a poke, a tap in the empty corner of the box is only
+                            // the hand being noticed. That is Ash's rule, and it is why the hit
+                            // test walks the body path instead of the rectangle.
+                            val onBody = ai.freein.app.ui.shell.mochiHitsBody(at.x, at.y, w, h)
                             // While it is on the floor a tap means "get up", not "do a trick".
-                            if (!player.wakeIfDown()) player.tap(near = near, fromLeft = at.x < cx)
+                            if (!player.wakeIfDown()) {
+                                if (onBody) {
+                                    // Only a poke makes a sound, and only if sound is on right now.
+                                    ai.freein.app.ui.shell.Sounds.play(
+                                        ctx,
+                                        ai.freein.app.ui.shell.Sounds.POKE,
+                                        ai.freein.app.SettingsStore(ctx).load().soundOn,
+                                    )
+                                    player.poke(fromLeft = at.x < cx)
+                                } else {
+                                    player.tap(near = true, fromLeft = at.x < cx)
+                                }
+                            }
                         }
                     }
                     .testTag("login-mascot"),

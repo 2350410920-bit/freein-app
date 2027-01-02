@@ -245,6 +245,11 @@ fun MochiState.motionLoopSeconds(): Float = when (this) {
     MochiState.Happy -> 2.4f
     MochiState.Surprised -> 3.55f
     MochiState.Dozing -> 5.2f
+    // The poke faces are held by a beat, not looped by the clock; the length is only here so the
+    // mapping stays total. A poke's own duration is what the player uses.
+    MochiState.Shy -> 2.6f
+    MochiState.Squint -> 2.6f
+    MochiState.Dizzy -> 2.6f
 }
 
 // ------------------------------------------------------------------ drawing

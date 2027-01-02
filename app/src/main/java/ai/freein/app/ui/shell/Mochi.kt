@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -122,6 +123,23 @@ object MochiArt {
                 4.0f,
             ),
         ),
+        // The three faces a poke pulls back, picked at random so a second poke is not the first
+        // one again. Monochrome, like every other face: no blush, nothing coloured.
+        MochiState.Shy to listOf(
+            Part("M 26.50,52.60 Q 33.00,59.40 39.50,52.60", 4.0f),
+            Part("M 56.50,52.60 Q 63.00,59.40 69.50,52.60", 4.0f),
+            Part("M 45.40,66.20 Q 48.00,62.90 50.60,66.20 Q 48.00,70.60 45.40,66.20 Z", 0f),
+        ),
+        MochiState.Squint to listOf(
+            Part("M 26.40,52.20 Q 33.00,47.60 39.60,52.20 Q 33.00,56.80 26.40,52.20 Z", 0f),
+            Part("M 56.40,52.20 Q 63.00,47.60 69.60,52.20 Q 63.00,56.80 56.40,52.20 Z", 0f),
+            Part("M 44.80,65.60 L 51.20,65.60", 3.0f),
+        ),
+        MochiState.Dizzy to listOf(
+            Part("M 40.40,52.00 L 39.91,54.11 L 38.85,55.95 L 37.33,57.35 L 35.51,58.22 L 33.57,58.51 L 31.68,58.23 L 30.00,57.42 L 28.67,56.18 L 27.79,54.66 L 27.41,52.99 L 27.54,51.33 L 28.13,49.83 L 29.10,48.61 L 30.36,47.77 L 31.75,47.35 L 33.16,47.36 L 34.46,47.77 L 35.53,48.52 L 36.30,49.52 L 36.72,50.65 L 36.78,51.80 L 36.50,52.87 L 35.95,53.77 L 35.19,54.43 L 34.31,54.80 L 33.41,54.89 L 32.57,54.72 L 31.87,54.32 L 31.36,53.76 L 31.07,53.12 L 30.99,52.46 L 31.12,51.87 L 31.40,51.38 L 31.78,51.05 L 32.21,50.88 L 32.63,50.86", 2.2f),
+            Part("M 70.40,52.00 L 69.91,54.11 L 68.85,55.95 L 67.33,57.35 L 65.51,58.22 L 63.57,58.51 L 61.68,58.23 L 60.00,57.42 L 58.67,56.18 L 57.79,54.66 L 57.41,52.99 L 57.54,51.33 L 58.13,49.83 L 59.10,48.61 L 60.36,47.77 L 61.75,47.35 L 63.16,47.36 L 64.46,47.77 L 65.53,48.52 L 66.30,49.52 L 66.72,50.65 L 66.78,51.80 L 66.50,52.87 L 65.95,53.77 L 65.19,54.43 L 64.31,54.80 L 63.41,54.89 L 62.57,54.72 L 61.87,54.32 L 61.36,53.76 L 61.07,53.12 L 60.99,52.46 L 61.12,51.87 L 61.40,51.38 L 61.78,51.05 L 62.21,50.88 L 62.63,50.86", 2.2f),
+            Part("M 43.60,66.40 L 46.20,63.40 L 48.80,66.40 L 51.40,63.40", 3.0f),
+        ),
         MochiState.Thinking to listOf(
             Part(
                 "M 31.10,41.49 C 34.62,41.49 37.47,45.03 37.47,49.40 C 37.47,53.77 34.62,57.31 31.10,57.31 C 27.58,57.31 24.73,53.77 24.73,49.40 C 24.73,45.03 27.58,41.49 31.10,41.49 Z",
@@ -151,6 +169,11 @@ object MochiArt {
         MochiState.Happy to emptyList(),
         MochiState.Surprised to emptyList(),
         MochiState.Dozing to emptyList(),
+        // The poke faces draw their eyes as strokes or spirals, so there is no solid eye for a
+        // catchlight to sit in.
+        MochiState.Shy to emptyList(),
+        MochiState.Squint to emptyList(),
+        MochiState.Dizzy to emptyList(),
         MochiState.Thinking to listOf(
             "M 27.73,46.08 C 27.73,44.92 28.67,43.98 29.83,43.98 C 30.99,43.98 31.93,44.92 31.93,46.08 C 31.93,47.24 30.99,48.18 29.83,48.18 C 28.67,48.18 27.73,47.24 27.73,46.08 Z",
             "M 57.78,46.63 C 57.78,45.47 58.72,44.53 59.88,44.53 C 61.04,44.53 61.98,45.47 61.98,46.63 C 61.98,47.79 61.04,48.73 59.88,48.73 C 58.72,48.73 57.78,47.79 57.78,46.63 Z",
@@ -159,7 +182,7 @@ object MochiArt {
 }
 
 /** Mochi's own five states. The shell's [Mood] maps onto four of them. */
-enum class MochiState { Idle, Happy, Surprised, Dozing, Thinking }
+enum class MochiState { Idle, Happy, Surprised, Dozing, Thinking, Shy, Squint, Dizzy }
 
 /** The shell's Mood has no Thinking; map at the call site and leave Mood alone. */
 fun Mood.toMochiState(): MochiState = when (this) {
@@ -167,6 +190,31 @@ fun Mood.toMochiState(): MochiState = when (this) {
     Mood.Happy -> MochiState.Happy
     Mood.Surprised -> MochiState.Surprised
     Mood.Dozing -> MochiState.Dozing
+}
+
+/**
+ * Whether a tap lands on the character's own body, tested against the drawn outline rather than a
+ * box around it. The art is scaled from the top-left of its box, so dividing the point by that same
+ * scale puts it back in viewbox units, where the body path can answer.
+ *
+ * This is what keeps the empty corners of the mascot's box from swallowing a tap that was meant for
+ * something else, and it is the rule Ash set: the body is the target, not the rectangle it sits in.
+ */
+fun mochiHitsBody(x: Float, y: Float, w: Float, h: Float): Boolean {
+    val s = minOf(w, h) / MochiArt.VIEWBOX
+    if (s <= 0f) return false
+    val path = androidx.compose.ui.graphics.Path().apply { addPath(MochiArt.Body) }.asAndroidPath()
+    val bounds = android.graphics.RectF()
+    path.computeBounds(bounds, true)
+    val region = android.graphics.Region()
+    region.setPath(
+        path,
+        android.graphics.Region(
+            bounds.left.toInt() - 1, bounds.top.toInt() - 1,
+            bounds.right.toInt() + 1, bounds.bottom.toInt() + 1,
+        ),
+    )
+    return region.contains((x / s).toInt(), (y / s).toInt())
 }
 
 /**
