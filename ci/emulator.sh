@@ -27,7 +27,7 @@ $A shell wm density 440 || true
 
 $A install -r -t app/build/outputs/apk/debug/app-debug.apk || R=1
 $A install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || R=1
-$A shell am instrument -w -e class ai.freein.app.AgentFlowTest,ai.freein.app.InsetsTest,ai.freein.app.AnswerLookTest,ai.freein.app.ToolFailureTest ai.freein.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.txt
+$A shell am instrument -w -e class ai.freein.app.AgentFlowTest,ai.freein.app.InsetsTest,ai.freein.app.AnswerLookTest,ai.freein.app.ToolFailureTest,ai.freein.app.RetryTest ai.freein.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.txt
 grep -q 'OK (' instrumentation.txt || R=1
 
 # The insets are checked at a second configuration, because a control that clears the system bars
