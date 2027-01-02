@@ -88,7 +88,7 @@ data class RecentThread(
 )
 
 /** The bot's hello on an account with nothing in it. Written here, not sent: it is not a turn. */
-const val WELCOME_TEXT = "Hi, I'm In. Ask me anything - I can run commands, read files and search the web."
+const val WELCOME_TEXT = "Hi, I'm In. Ask me anything - I can run commands and read files."
 
 /** The id the hello carries, so a real conversation arriving can take it back off the screen. */
 const val WELCOME_ID = "welcome"
