@@ -1143,74 +1143,43 @@ class AgentFlowTest {
         holdChat.set(false)
     }
 
-    /**
-     * Paste has to survive a real clipboard: a code with spaces and Thai around it still lands as
-     * six characters, and the error from a previous attempt goes away when it does.
-     */
-    @Test
-    fun pasteTakesSixCharactersAndClearsTheError() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        saveSettings(ctx) { copy(invite = "", apiKey = "", name = "") }
-        val intent = Intent(ctx, MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = relaunch(intent)
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
-        }
-        // A wrong code first, so there is an error on screen for Paste to clear.
-        compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
-        compose.onNodeWithTag("invite-code").performImeAction()
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag("invite-code").performTextClearance()
-        // Now a messy clipboard: spaces, Thai, lowercase, and the code buried inside it.
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("code", "  \u0e01\u0e02\u0e04 goodcd  "))
-        }
-        compose.onNodeWithTag("invite-paste").performClick()
-        compose.waitForIdle()
-        Thread.sleep(600)
-        shot("29-invite-paste")
-        compose.onNodeWithTag("invite-code").assertTextEquals("GOODCD")
-        assertTrue(
-            "the error stayed on screen after a good paste",
-            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isEmpty()
-        )
-    }
+    // The six-character code field and its Paste button are no longer on the way in: the app opens
+    // on the Google button and a code someone used before travels with that sign-in (InviteGate
+    // takes it as heldCode). The paste-and-normalise behaviour still exists in InviteScreen for the
+    // held code, but no screen a new person sees drives it, so the test that drove it is gone
+    // rather than left pointing at a tag that is not on the page.
 
     /**
-     * The refusal has to be readable with the keyboard up. It used to live inside the scrolling
-     * column, so on a short screen it wrapped under the Continue button and the second half of the
-     * sentence was off the bottom - an error the person cannot read is the same as no error.
+     * The way in is one button and one sentence. When the sign-in fails the reason has to land on
+     * the page, below the button, fully on screen: on a phone with no Google account the message is
+     * long, and an error that wraps off the bottom is the same as no error at all.
+     *
+     * The failure is the real one - an emulator has no Google account, so the tap produces the
+     * sentence the app actually shows - rather than a stubbed error string.
      */
     @Test
-    fun theErrorIsReadableWithTheKeyboardUp() {
+    fun theLoginErrorLandsOnScreenBelowTheButton() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = relaunch(intent)
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("login-google").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
-        // The keyboard stays up: that is the state the sentence used to be clipped in.
-        compose.onNodeWithTag("invite-code").performImeAction()
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
+        shot("38-login")
+        compose.onNodeWithTag("login-google").performClick()
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithTag("login-error").fetchSemanticsNodes().isNotEmpty()
         }
         Thread.sleep(400)
-        shot("38-error-keyboard")
-        compose.onNodeWithTag("invite-error")
-            .assertTextContains("That code is not one of ours.", substring = true)
-        val err = compose.onNodeWithTag("invite-error").getBoundsInRoot()
+        shot("38-login-error")
+        val err = compose.onNodeWithTag("login-error").getBoundsInRoot()
         val root = compose.onRoot().getBoundsInRoot()
-        val button = compose.onNodeWithTag("invite-submit").getBoundsInRoot()
+        val button = compose.onNodeWithTag("login-google").getBoundsInRoot()
         assertTrue("the error runs past the bottom of the screen", err.bottom <= root.bottom)
         assertTrue("the error runs past the right edge of the screen", err.right <= root.right)
-        assertTrue("the error overlaps the Continue button", err.bottom <= button.top)
+        assertTrue("the error sits above the button, where the consent sentence goes", err.top >= button.bottom)
     }
 
     /**
