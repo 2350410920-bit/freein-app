@@ -43,6 +43,8 @@ data class UiMessage(
     val error: Boolean = false,
     /** The person stopped this turn, so this bubble is not a finished answer. */
     val stopped: Boolean = false,
+    /** True only for an answer that landed while the screen was open: the bubble animates in. */
+    val arrived: Boolean = false,
 )
 
 data class ActivityItem(
@@ -879,7 +881,7 @@ class ChatViewModel(
                     // leaves behind: the text that did arrive, marked as not the finished reply, so
                     // half a sentence never reads as a whole one.
                     messages = if (text.isBlank()) s.messages else s.messages.map {
-                        if (it.id == assistantId) it.copy(text = text, stopped = !done) else it
+                        if (it.id == assistantId) it.copy(text = text, stopped = !done, arrived = true) else it
                     },
                 )
             }

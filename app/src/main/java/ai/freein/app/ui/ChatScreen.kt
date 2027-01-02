@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -60,6 +61,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import ai.freein.app.ui.PlexMono
 import androidx.compose.ui.text.style.TextAlign
@@ -73,6 +77,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.runtime.DisposableEffect
@@ -104,6 +110,17 @@ fun ChatScreen(
     // What someone typed survives a rotation: it is the only copy of their words.
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
+    // The keyboard is the platform's inset, not a guess at its height: adjustResize shrinks the
+    // window and the composer is padded by the IME inset, so the pill sits on the keyboard and the
+    // thread gets the space that is left. What is left is that the last message has to stay in
+    // view, so opening the keyboard scrolls to the bottom of the thread.
+    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(imeOpen) {
+        if (imeOpen) {
+            val last = listState.layoutInfo.totalItemsCount - 1
+            if (last >= 0) listState.animateScrollToItem(last)
+        }
+    }
     // The message that was at the top of the screen when older messages were asked for. Loading a
     // page above it must not move the conversation out from under the person reading it, so once
     // the page is in, the list is put back on that message.
@@ -377,6 +394,7 @@ fun ChatScreen(
                         live = state.running && index == lastAnswerIndex &&
                             message.id == state.messages.lastOrNull { it.role == "assistant" }?.id,
                         onOpenSettings = onOpenSettings,
+                        arrived = message.arrived,
                     )
                 }
                 if (state.waiting) {
@@ -455,6 +473,7 @@ private fun MessageBubble(
     streaming: Boolean = false,
     live: Boolean = false,
     onOpenSettings: () -> Unit = {},
+    arrived: Boolean = false,
 ) {
     val c = Freein.colors
     if (message.text.startsWith("Add your freein key")) {
@@ -490,7 +509,32 @@ private fun MessageBubble(
         // The answer sits on its own surface, one step lighter than the page, so a reply is a thing
         // you can see the edges of next to his message. Errors stay plain: an error is a note from
         // the app, not something the assistant said.
-        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        // The answer arrives in one piece now, so it can arrive rather than appear: a short rise
+        // with a slight scale and a fade, on this bubble only. It is drawn in a graphics layer, so
+        // the list layout never moves - the bubbles above stay where they are and the composer does
+        // not shift. Only an answer that landed while this screen was open animates: history loaded
+        // on open, a thread re-render and a recomposition all draw at full size.
+        val motion = ai.freein.app.ui.shell.animationsAllowed()
+        val enter = remember(message.id) {
+            Animatable(if (message.arrived && motion) 0f else 1f)
+        }
+        LaunchedEffect(message.id) {
+            if (message.arrived && motion) {
+                enter.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 2.dp)
+                .graphicsLayer {
+                    alpha = enter.value
+                    val scale = 0.965f + 0.035f * enter.value
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = (1f - enter.value) * 6.dp.toPx()
+                },
+        ) {
             // Nothing is drawn for an answer that has not said anything yet. An empty bubble with
             // three dots in it reads as a stalled screen; the status line below says what is
             // happening, so that is the only thing on the page until the first word arrives.
