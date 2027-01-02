@@ -106,6 +106,22 @@ for scene in greet walk quarter side back; do
     sleep 0.35
   done
 done
+# The page's own states: a sign-in waiting, and a sign-in that failed. Each is the real screen with
+# the real mascot, driven by the same flags the app uses at runtime.
+$A shell am force-stop ai.freein.app
+$A shell am start -n ai.freein.app/.MainActivity --ez loginPreview true --ez loginBusy true >/dev/null || true
+sleep 2
+for i in 1 2 3 4 5 6; do
+  $A exec-out screencap -p > "shots/scene-waiting-$i.png" || true
+  sleep 0.35
+done
+$A shell am force-stop ai.freein.app
+$A shell am start -n ai.freein.app/.MainActivity --ez loginPreview true --es loginError "freein could not reach Google. Try again." >/dev/null || true
+sleep 1
+for i in 1 2 3 4 5 6; do
+  $A exec-out screencap -p > "shots/scene-failed-$i.png" || true
+  sleep 0.35
+done
 $A shell am force-stop ai.freein.app
 $A shell am start -n ai.freein.app/.MainActivity --ez loginPreview true --es loginScene fall >/dev/null || true
 sleep 1

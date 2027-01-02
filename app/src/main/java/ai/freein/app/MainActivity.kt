@@ -55,10 +55,14 @@ class MainActivity : ComponentActivity() {
         // Debug only: play one mascot scene (fall, greet, walk) a second after the page opens, so a
         // capture run can photograph something that normally happens every few minutes.
         val loginScene = if (BuildConfig.DEBUG) intent.getStringExtra("loginScene") else null
+        // Debug only: put the page in the state a real one would be in - a sign-in that is waiting,
+        // or one that just failed - so the mascot's reaction to it can be photographed.
+        val loginBusy = BuildConfig.DEBUG && intent.getBooleanExtra("loginBusy", false)
+        val loginError = if (BuildConfig.DEBUG) intent.getStringExtra("loginError") else null
         setContent {
             if (loginPreview) {
                 FreeinTheme(dark = true) {
-                    ai.freein.app.ui.shell.LoginScreen(busy = false, error = null, onGoogle = {}, scene = loginScene)
+                    ai.freein.app.ui.shell.LoginScreen(busy = loginBusy, error = loginError, onGoogle = {}, scene = loginScene)
                 }
                 return@setContent
             }

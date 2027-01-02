@@ -136,7 +136,17 @@ fun LoginScreen(
                     .testTag("login-mascot"),
                 contentAlignment = Alignment.Center,
             ) {
-                MochiPlay(size = 132.dp, player = player, motionEnabled = motion, forceScene = scene)
+                MochiPlay(
+                    size = 132.dp,
+                    player = player,
+                    motionEnabled = motion,
+                    forceScene = scene,
+                    signal = when {
+                        error != null -> MochiSignal.Failed
+                        busy -> MochiSignal.Waiting
+                        else -> MochiSignal.Calm
+                    },
+                )
                 // The bubble is placed, not laid out: offset moves it without giving it any space, so
                 // the wordmark, the consent line and the button stay exactly where they were. It sits
                 // above the mascot, in the gap that is already empty.
