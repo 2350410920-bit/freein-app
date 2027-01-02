@@ -229,6 +229,14 @@ fun mochiPose(t: Float, state: MochiState): MochiPose {
             ty = 1.2f + 0.6f * sin(TWO_PI * t / 5.2f - 0.7f)
             rot = 0.5f * sin(TWO_PI * t / 5.2f - 0.7f)
         }
+
+        // The poke faces are held by the poke beat, which supplies the flinch; while they are up the
+        // body only breathes, so the beat's own motion is not doubled.
+        MochiState.Shy, MochiState.Squint, MochiState.Dizzy -> {
+            val b = sin(TWO_PI * t / 3.2f)
+            sy = 1f + 0.011f * b
+            sx = 1f - 0.0055f * b
+        }
     }
 
     return MochiPose(tx, ty, rot, sx, sy, edx, edy, eye)
