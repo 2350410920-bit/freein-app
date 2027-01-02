@@ -42,9 +42,53 @@ import okhttp3.RequestBody.Companion.toRequestBody
  * codes and there is no list in the app to fall out of date.
  */
 @Composable
-fun InviteGate(baseUrl: String, onAccepted: (code: String, token: String, name: String) -> Unit) {
-    // The design's invite screen; the claim call and its rules are unchanged.
-    ai.freein.app.ui.shell.InviteScreen(baseUrl = baseUrl, onAccepted = onAccepted)
+fun InviteGate(
+    baseUrl: String,
+    heldCode: String = "",
+    onAccepted: (code: String, token: String, name: String) -> Unit,
+) {
+    // The way in is Google. The claim call underneath is the same one the code screen used, with
+    // the ID token beside the code: a person who used a code before still sends it, so the server
+    // binds their Google account to the install they already have instead of making a new one.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    ai.freein.app.ui.shell.LoginScreen(
+        busy = busy,
+        error = error,
+        onGoogle = {
+            if (!busy) {
+                busy = true
+                error = null
+                scope.launch {
+                    when (val outcome = googleIdToken(context, ai.freein.app.BuildConfig.GOOGLE_SERVER_CLIENT_ID)) {
+                        is GoogleOutcome.Token -> {
+                            val result = withContext(Dispatchers.IO) {
+                                claim(baseUrl, heldCode, outcome.idToken)
+                            }
+                            busy = false
+                            when (result) {
+                                is Claim.Ok -> onAccepted(heldCode, result.token, result.name)
+                                is Claim.Rejected -> error = result.message
+                                is Claim.Unreachable -> error = result.message
+                            }
+                        }
+                        // A closed picker is not an error and says nothing.
+                        GoogleOutcome.Cancelled -> busy = false
+                        is GoogleOutcome.Unavailable -> {
+                            busy = false
+                            error = outcome.message
+                        }
+                        is GoogleOutcome.Failed -> {
+                            busy = false
+                            error = outcome.message
+                        }
+                    }
+                }
+            }
+        },
+    )
 }
 
 sealed interface Claim {
