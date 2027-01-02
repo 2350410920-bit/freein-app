@@ -309,7 +309,6 @@ class AgentFlowTest {
     fun anEmptyChatIsNotTheHomeScreen() {
         // The route that leaves an empty transcript: get into the chat, then ask for a new one.
         compose.onNodeWithTag("input").performTextInput("hello")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("newChat").fetchSemanticsNodes().isNotEmpty()
@@ -376,7 +375,6 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("input").performTextInput("hi")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(30_000) {
             compose.onAllNodesWithText("refused this request", substring = true)
@@ -416,7 +414,6 @@ class AgentFlowTest {
     @Test
     fun theConversationSurvivesARestart() {
         compose.onNodeWithTag("input").performTextInput("read notes.txt and add bread to my list")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         // The turn writes notes.txt behind an approval in this suite, so give it the approval.
         compose.waitUntil(20_000) {
@@ -821,7 +818,6 @@ class AgentFlowTest {
     fun agentListsReadsAndWritesWithApproval() {
         seedNotes()
         compose.onNodeWithTag("input").performTextInput("read notes.txt and add bread to my list")
-        compose.hideKeyboard() // otherwise the tap lands on the keyboard, not on send
         compose.onNodeWithTag("send").performClick()
 
         // 1. the answer streams in
@@ -919,7 +915,6 @@ class AgentFlowTest {
         Thread.sleep(900)
         shot("21-home-keyboard-open")
 
-        compose.hideKeyboard()
         compose.waitUntil(20_000) {
             runCatching { compose.onNodeWithTag("mascot").getBoundsInRoot().let { it.bottom - it.top } >= mascotClosed }
                 .getOrDefault(false)
@@ -976,7 +971,6 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("input").performTextInput("hello with only an invite")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithText("Hello from the invite session.", substring = true)
@@ -1095,7 +1089,6 @@ class AgentFlowTest {
         // The starter cards that used to open the chat in one tap are gone from the app, so the
         // composer is the way in.
         compose.onNodeWithTag("input").performTextInput("How do I install freein?")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("chat").fetchSemanticsNodes().isNotEmpty()
@@ -1118,7 +1111,6 @@ class AgentFlowTest {
     fun theWaitingLineAndTheStopControl() {
         holdChat.set(true)
         compose.onNodeWithTag("input").performTextInput("hold this open")
-        compose.hideKeyboard() // the composer's send sits under the keyboard
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag("stop").fetchSemanticsNodes().isNotEmpty()
@@ -1133,7 +1125,6 @@ class AgentFlowTest {
         compose.onNodeWithTag("input").performClick()
         Thread.sleep(900)
         shot("41-chat-keyboard-up")
-        compose.hideKeyboard()
         Thread.sleep(600)
         compose.onNodeWithTag("stop").performClick()
         compose.waitUntil(10_000) {
@@ -1213,7 +1204,6 @@ class AgentFlowTest {
         )
         shot("27-home-no-name")
         compose.onNodeWithTag("input").performTextInput("say hello")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithText("did not accept", substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -1249,7 +1239,6 @@ class AgentFlowTest {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("input").performTextInput("say hello")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithText("did not accept", substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -1295,7 +1284,6 @@ class AgentFlowTest {
         val stored = SettingsStore(ctx).load()
         assertTrue("the session token was not kept", stored.sessionToken == "fi_s_testtoken")
         compose.onNodeWithTag("input").performTextInput("say hello")
-        compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
         // Read the request before waiting on the screen: a wrong credential then reports itself as a
         // wrong credential, instead of as a screen that stayed empty.
