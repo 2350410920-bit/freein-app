@@ -96,6 +96,11 @@ fun ChatScreen(
             haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         }
     }
+    // The bot says hello on an account with nothing in it. The view model owns the rule (only when
+    // the thread is empty, only once); this only asks whenever the door opens or the thread empties.
+    LaunchedEffect(state.settings.sessionToken, state.messages.isEmpty()) {
+        vm.ensureWelcome()
+    }
     // What someone typed survives a rotation: it is the only copy of their words.
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -206,13 +211,19 @@ fun ChatScreen(
                     .clip(RoundedCornerShape(D.rField))
                     .background(D.surface)
                     .padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.Bottom,
+                // Centre, not bottom. The pill has a 56dp floor while its content is 34dp, and
+                // bottom-aligning both the row and the placeholder left the "Ask anything..." line
+                // sitting about 7dp under the middle of the pill - the text sank as the box grew.
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(max = 116.dp)
                         .verticalScroll(rememberScrollState()),
+                    // The placeholder is centred in the same box the field draws in, so it cannot
+                    // sit on a different baseline from the text that replaces it.
+                    contentAlignment = Alignment.CenterStart,
                 ) {
                     if (input.isEmpty()) {
                         Text("Ask anything...", color = D.placeholder, fontSize = D.tBody)

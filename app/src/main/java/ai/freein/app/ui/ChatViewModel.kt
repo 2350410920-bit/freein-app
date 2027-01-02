@@ -85,6 +85,12 @@ data class RecentThread(
     val remote: Boolean = false,
 )
 
+/** The bot's hello on an account with nothing in it. Written here, not sent: it is not a turn. */
+const val WELCOME_TEXT = "Hi, I'm In. Ask me anything - I can run commands, read files and search the web."
+
+/** The id the hello carries, so a real conversation arriving can take it back off the screen. */
+const val WELCOME_ID = "welcome"
+
 data class ChatUiState(
     val messages: List<UiMessage> = emptyList(),
     val activity: List<ActivityItem> = emptyList(),
@@ -302,6 +308,34 @@ class ChatViewModel(
     }
 
     /**
+     * The bot says hello once, on an account with nothing in it. Not on an account that has
+     * messages: those load and are shown as they are, and a hello above somebody's history would be
+     * a greeting to a conversation that already exists.
+     *
+     * The hello is local. It is marked as already on the server so the sync loop never posts it as
+     * an assistant turn, and if a real conversation arrives afterwards it is taken back off the
+     * screen by [withoutWelcome].
+     */
+    private var greeted = false
+
+    fun ensureWelcome() {
+        if (greeted) return
+        val s = _state.value
+        val signedIn = s.settings.sessionToken.isNotBlank() || s.settings.apiKey.isNotBlank() || s.settings.invite.isNotBlank()
+        if (!signedIn) return
+        if (s.messages.isNotEmpty() || s.merged.isNotEmpty()) { greeted = true; return }
+        greeted = true
+        synced.add(WELCOME_ID)
+        _state.update {
+            it.copy(messages = listOf(UiMessage(id = WELCOME_ID, role = "assistant", text = WELCOME_TEXT)) + it.messages)
+        }
+    }
+
+    /** A real conversation wins over the hello: it is not part of what was said. */
+    private fun List<UiMessage>.withoutWelcome(): List<UiMessage> =
+        if (size > 1) filterNot { it.id == WELCOME_ID } else this
+
+    /**
      * Opens a conversation that is on the server and not on this phone. That is what a new phone,
      * or a phone whose store was lost, does: the conversation comes back rather than starting
      * empty. The fetched messages are marked as already on the server so they are not written back
@@ -328,7 +362,8 @@ class ChatViewModel(
             olderCursor = page.nextBefore
             messages.filter { it.role == "user" || it.role == "assistant" }
                 .forEach { history.add(ChatMessage(role = it.role, content = it.text)) }
-            _state.update { s -> s.copy(messages = messages, olderAvailable = olderCursor != null) }
+            val real = messages.withoutWelcome()
+            _state.update { s -> s.copy(messages = real, olderAvailable = olderCursor != null) }
             persist(_state.value)
         }
     }
