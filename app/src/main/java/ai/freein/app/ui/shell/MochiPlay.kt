@@ -548,8 +548,13 @@ class MochiPlayer internal constructor() {
      * lively: it hops, rocks, stretches, turns. That is the difference between a character that is
      * waiting and one that is bored.
      */
-    internal fun nextIdle(last: MochiBeat?): MochiBeat {
-        val quiet = System.currentTimeMillis() - lastTouchAt >= QUIET_AFTER_MS + random.nextLong(3_000L)
+    internal fun nextIdle(
+        last: MochiBeat?,
+        // How long since the last touch. A parameter rather than a clock read so a test can say
+        // "it has been quiet for a minute" without waiting a minute.
+        quietForMs: Long = System.currentTimeMillis() - lastTouchAt,
+    ): MochiBeat {
+        val quiet = quietForMs >= QUIET_AFTER_MS + random.nextLong(3_000L)
         val pool = if (quiet) IDLE_POOL else IDLE_POOL.filter { it !in QUIET_BEATS }.toTypedArray()
         var b = pool[random.nextInt(pool.size)]
         // Never the same one twice in a row: one step along the pool, then home.

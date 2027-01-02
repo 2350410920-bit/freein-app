@@ -42,14 +42,24 @@ class MochiPlayTest {
         // come up.
         val player = MochiPlayer()
         val pool = MochiBeat.values().filter { it != MochiBeat.Blink && it != MochiBeat.BlinkTwice }
+        // Quiet for a minute: everything must be reachable, including the four that only come out
+        // when nobody has touched it for a while.
         val seen = HashSet<MochiBeat>()
         var last: MochiBeat? = null
         repeat(2000) {
-            last = player.nextIdle(last)
+            last = player.nextIdle(last, quietForMs = 60_000L)
             seen.add(last!!)
         }
         assertTrue("reached " + seen.size + " of " + pool.size, seen.size == pool.size)
         assertFalse("a blink came out of the pool", seen.contains(MochiBeat.Blink) || seen.contains(MochiBeat.BlinkTwice))
+
+        // And with a hand on it, none of the four "nobody is here" behaviours may appear.
+        val quietOnes = setOf(MochiBeat.Yawn, MochiBeat.Doze, MochiBeat.LookAround, MochiBeat.SitDown)
+        var busyLast: MochiBeat? = null
+        repeat(2000) {
+            busyLast = player.nextIdle(busyLast, quietForMs = 0L)
+            assertFalse("$busyLast came out while it was still being touched", busyLast in quietOnes)
+        }
     }
 
     @Test
