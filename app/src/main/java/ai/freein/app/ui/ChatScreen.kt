@@ -299,10 +299,12 @@ fun ChatScreen(
                 )
             }
             if (state.messages.isEmpty()) {
-                // A chat with nothing in it is an empty page and its composer. This used to draw the
-                // home hero - the mascot, the greeting bubble and the two starter cards - so a new
-                // chat was the home screen inside the chat screen. The starters live on home, where
-                // the person already is; repeating them here is what Ash saw as two screens.
+                // The greeting is a message, so it sits where a message sits: at the bottom, on the
+                // composer, with the page empty above it. It used to be pushed to the top by a
+                // spacer underneath it, which read as a header rather than as the first thing the
+                // bot says. The spacer goes first now, so the greeting holds the bottom and the
+                // space it does not use is above it.
+                Spacer(Modifier.weight(1f))
                 if (signedIn) {
                     // The one thing an empty thread does say: the bot, in its own voice.
                     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -322,7 +324,6 @@ fun ChatScreen(
                         }
                     }
                 }
-                Spacer(Modifier.weight(1f))
             } else {
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
