@@ -1,0 +1,372 @@
+package ai.freein.app.ui.shell
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * Mochi, off duty.
+ *
+ * The login page is the one place with nothing to read and nobody to answer, so the mascot fills it
+ * instead of copy. It has a pool of distinct behaviours rather than a loop: every few seconds it
+ * picks one at random, with a random gap before the next, and never the same one twice in a row, so
+ * a person watching cannot learn the cycle. The pool is the whole vocabulary of the drawing - it can
+ * blink, look around, rock, hop, stretch, sit down and get up, peek, doze, spin, startle and tilt its
+ * head - and each one is a delta on top of the pose the shell already draws, not new geometry.
+ *
+ * Cost, because this runs on a mid-range phone and the page has no other work to do:
+ *  - ONE clock. A single coroutine drives one frame loop and writes one float; every behaviour reads
+ *    that float. There is no second animation per behaviour and no infinite transition.
+ *  - Between behaviours the loop is in a delay, so no frame is requested and nothing redraws. Idle
+ *    is genuinely idle, not a 60 Hz loop drawing the same pixels.
+ *  - The per-frame work is arithmetic over the pose the shell already draws. Compose's frame clock
+ *    takes one small continuation per awaited frame; nothing else is created, and no list, string or
+ *    boxed value is built while a beat runs.
+ *
+ * Reduced motion: with the phone's animations off no clock is started at all, nothing moves, and a
+ * tap still changes the face - the same degradation the rest of the shell uses.
+ */
+
+/** What it does when nobody is touching it. [seconds] is how long one performance of it lasts. */
+enum class MochiBeat(val face: MochiState, val seconds: Float) {
+    Blink(MochiState.Idle, 0.30f),
+    BlinkTwice(MochiState.Idle, 0.66f),
+    LookAround(MochiState.Idle, 1.45f),
+    Rock(MochiState.Happy, 1.30f),
+    Hop(MochiState.Happy, 0.85f),
+    Stretch(MochiState.Idle, 1.50f),
+    SitDown(MochiState.Idle, 2.10f),
+    Peek(MochiState.Thinking, 1.45f),
+    Doze(MochiState.Dozing, 2.40f),
+    Spin(MochiState.Happy, 1.20f),
+    Startle(MochiState.Surprised, 1.10f),
+    Tilt(MochiState.Thinking, 1.30f),
+}
+
+/** What it does when a hand arrives, and when the sign-in button is pressed. */
+enum class MochiTouch(val face: MochiState, val seconds: Float) {
+    TapHappy(MochiState.Happy, 0.90f),
+    TapSurprised(MochiState.Surprised, 0.90f),
+    TapWiggle(MochiState.Happy, 0.80f),
+    NearLeft(MochiState.Thinking, 0.95f),
+    NearRight(MochiState.Thinking, 0.95f),
+    SignInBeat(MochiState.Happy, 0.55f),
+}
+
+internal sealed interface Beat {
+    val face: MochiState
+    val seconds: Float
+}
+
+private class IdleBeat(val beat: MochiBeat) : Beat {
+    override val face: MochiState get() = beat.face
+    override val seconds: Float get() = beat.seconds
+}
+
+private class TouchBeat(val beat: MochiTouch) : Beat {
+    override val face: MochiState get() = beat.face
+    override val seconds: Float get() = beat.seconds
+}
+
+/**
+ * The handle the login screen holds: it asks for a touch beat, and it owns the one clock the
+ * drawing reads. Nothing here is a composable, so the pool survives a recomposition.
+ */
+private val IDLE_POOL = MochiBeat.values()
+
+class MochiPlayer internal constructor() {
+    internal val clock = mutableFloatStateOf(0f)
+    internal var face by mutableStateOf(MochiState.Idle)
+    internal var current: Beat? = null
+        private set
+
+    /** Set by [MochiPlay]; with the phone's animations off a tap changes the face and nothing else. */
+    internal var motionEnabled: Boolean = true
+
+    private val requests = Channel<Beat>(Channel.CONFLATED)
+    private val random = Random(System.nanoTime())
+
+    internal suspend fun receive(): Beat = requests.receive()
+
+    internal fun nextGapMillis(): Long = 900L + random.nextLong(2600L)
+
+    /** A random idle beat that is never the one just performed. */
+    internal fun nextIdle(last: MochiBeat?): MochiBeat {
+        var b = IDLE_POOL[random.nextInt(IDLE_POOL.size)]
+        // Never the same one twice in a row: one step along the pool, then home.
+        if (b == last) b = IDLE_POOL[(IDLE_POOL.indexOf(b) + 1 + random.nextInt(IDLE_POOL.size - 1)) % IDLE_POOL.size]
+        return b
+    }
+
+    /** A tap on the mascot. [near] is true when the touch landed away from the middle. */
+    fun tap(near: Boolean, fromLeft: Boolean) {
+        val beat = when {
+            near && fromLeft -> MochiTouch.NearLeft
+            near -> MochiTouch.NearRight
+            else -> when (random.nextInt(3)) {
+                0 -> MochiTouch.TapHappy
+                1 -> MochiTouch.TapSurprised
+                else -> MochiTouch.TapWiggle
+            }
+        }
+        request(TouchBeat(beat))
+    }
+
+    /** The button was pressed: one happy beat before Google's sheet covers the screen. */
+    fun signInBeat() = request(TouchBeat(MochiTouch.SignInBeat))
+
+    private fun request(beat: Beat) {
+        if (!motionEnabled) {
+            // Degradation, not an exception: the face still answers, the body does not move.
+            face = beat.face
+            return
+        }
+        requests.trySend(beat)
+    }
+
+    internal fun start(beat: Beat) {
+        current = beat
+        face = beat.face
+        clock.floatValue = 0f
+    }
+
+    internal fun stop() {
+        current = null
+        clock.floatValue = 0f
+    }
+}
+
+@Composable
+fun rememberMochiPlayer(): MochiPlayer = remember { MochiPlayer() }
+
+/**
+ * Draws the player and drives it. One [LaunchedEffect], one frame loop, one float.
+ */
+@Composable
+fun MochiPlay(
+    size: Dp,
+    player: MochiPlayer,
+    motionEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    player.motionEnabled = motionEnabled
+    val clock = player.clock
+
+    LaunchedEffect(motionEnabled) {
+        if (!motionEnabled) {
+            player.stop()
+            return@LaunchedEffect
+        }
+        var last: MochiBeat? = null
+        while (true) {
+            // Waiting for a hand: no frame is requested while this delay runs.
+            val asked = withTimeoutOrNull(player.nextGapMillis()) { player.receive() }
+            val idle = if (asked == null) player.nextIdle(last) else null
+            val beat: Beat = asked ?: IdleBeat(idle!!)
+            if (idle != null) last = idle
+            player.start(beat)
+            val start = withFrameNanos { it }
+            var t = 0f
+            while (t < beat.seconds) {
+                withFrameNanos { now ->
+                    t = (now - start) / 1_000_000_000f
+                    clock.floatValue = t
+                }
+            }
+            player.stop()
+        }
+    }
+
+    Canvas(modifier.size(size)) {
+        val beat = player.current
+        val t = clock.floatValue
+        val base = mochiPose(t, player.face)
+        drawMochiAnimated(player.face, beatPose(beat, base, t), showOutline = false)
+    }
+}
+
+// ------------------------------------------------------------------ the beats
+
+private fun u01(t: Float, dur: Float): Float = (t / dur).coerceIn(0f, 1f)
+
+private fun easeOut(u: Float): Float {
+    val v = 1f - u
+    return 1f - v * v * v
+}
+
+private fun easeInOut(u: Float): Float = u * u * (3f - 2f * u)
+
+/** 0 at both ends, 1 in the middle. One beat of a sine, for a movement that returns home. */
+private fun pulse(u: Float): Float = sin(PI * u.coerceIn(0f, 1f))
+
+/** In over [a], held, out over [b], returning 0..1. The shape of a lean or a crouch. */
+private fun envelope(t: Float, a: Float, holdEnd: Float, b: Float): Float = when {
+    t < a -> easeOut(u01(t, a))
+    t < holdEnd -> 1f
+    else -> 1f - easeInOut(u01(t - holdEnd, b))
+}
+
+/** One blink, from [at], over [dur] seconds: 1 is open, 0.12 is a line. */
+private fun blinkAt(t: Float, at: Float, dur: Float = 0.14f): Float {
+    val u = u01(t - at, dur)
+    if (t < at) return 1f
+    return if (u < 0.42f) 1f - 0.88f * easeOut(u / 0.42f) else 0.12f + 0.88f * easeOut((u - 0.42f) / 0.58f)
+}
+
+/**
+ * The behaviour's delta on top of the pose the shell already draws for that face. Amplitudes stay
+ * inside the box the mascot occupies, so nothing it does can reach the button or move the layout.
+ */
+private fun beatPose(beat: Beat?, base: MochiPose, t: Float): MochiPose {
+    if (beat == null) return base
+    var tx = base.tx
+    var ty = base.ty
+    var rot = base.rot
+    var sx = base.sx
+    var sy = base.sy
+    var edx = base.eyeDX
+    var edy = base.eyeDY
+    var eye = base.eyeOpen
+
+    val idle = beat as? IdleBeat
+    val touch = beat as? TouchBeat
+    if (idle != null) when (idle.beat) {
+        MochiBeat.Blink -> eye = blinkAt(t, 0f)
+        MochiBeat.BlinkTwice -> eye = minOf(blinkAt(t, 0f), blinkAt(t, 0.34f))
+        MochiBeat.LookAround -> {
+            // left, a look up, right, then home: eyes lead, the body follows a quarter of the way
+            val g = when {
+                t < 0.35f -> -easeOut(u01(t, 0.35f))
+                t < 0.70f -> -1f
+                t < 1.05f -> -1f + 2f * easeInOut(u01(t - 0.70f, 0.35f))
+                t < 1.25f -> 1f
+                else -> 1f - easeInOut(u01(t - 1.25f, 0.20f))
+            }
+            edx += 2.6f * g
+            rot += 0.9f * g
+            if (t > 0.35f && t < 0.70f) edy -= 0.9f * pulse(u01(t - 0.35f, 0.35f))
+        }
+        MochiBeat.Rock -> {
+            val w = pulse(u01(t, 1.30f))
+            rot += 6.5f * w * sin(2f * PI.toFloat() * 1.9f * t)
+            tx += 2.0f * w * sin(2f * PI.toFloat() * 1.9f * t)
+        }
+        MochiBeat.Hop -> {
+            val u = u01(t, 0.85f)
+            val lift = sin(PI.toFloat() * u)
+            ty -= 9f * lift
+            sy += 0.06f * lift
+            sx -= 0.03f * lift
+            if (t > 0.68f) {
+                val land = pulse(u01(t - 0.68f, 0.17f))
+                sy -= 0.05f * land
+                sx += 0.03f * land
+            }
+        }
+        MochiBeat.Stretch -> {
+            val w = pulse(u01(t, 1.50f))
+            ty -= 5f * w
+            sy += 0.07f * w
+            sx -= 0.04f * w
+            rot += 1.5f * w
+            eye = minOf(eye, 1f - 0.35f * w)
+        }
+        MochiBeat.SitDown -> {
+            val down = envelope(t, 0.25f, 1.35f, 0.55f)
+            ty += 3.5f * down
+            sy -= 0.10f * down
+            sx += 0.06f * down
+            rot -= 1.2f * down
+            eye = minOf(eye, 1f - 0.30f * down)
+        }
+        MochiBeat.Peek -> {
+            val out = envelope(t, 0.30f, 1.00f, 0.45f)
+            tx -= 9f * out
+            rot -= 6f * out
+            edx += 2.2f * out
+            edy -= 0.8f * out
+        }
+        MochiBeat.Doze -> {
+            ty += 1.6f + 0.9f * sin(2f * PI.toFloat() * t / 2.4f)
+            rot += 1.4f
+            eye = minOf(eye, 0.14f)
+        }
+        MochiBeat.Spin -> {
+            val u = easeInOut(u01(t, 1.20f))
+            rot += 360f * u
+            sy -= 0.03f * pulse(u01(t, 1.20f))
+            ty -= 2f * pulse(u01(t, 1.20f))
+        }
+        MochiBeat.Startle -> {
+            if (t >= 0.10f) {
+                val j = pulse(u01(t - 0.10f, 0.45f))
+                ty -= 8f * j
+                sy += 0.04f * j
+                rot += 1.5f * j
+            }
+            eye = 1f
+        }
+        MochiBeat.Tilt -> {
+            val out = envelope(t, 0.20f, 0.85f, 0.45f)
+            rot += 8f * out
+            edx += 1.4f * out
+            edy -= 0.6f * out
+        }
+    }
+
+    if (touch != null) when (touch.beat) {
+        MochiTouch.TapHappy -> {
+            val a = pulse(u01(t, 0.42f))
+            val b = pulse(u01(t - 0.45f, 0.35f))
+            ty -= 7f * a + 4.5f * b
+            sy += 0.05f * a
+        }
+        MochiTouch.TapSurprised -> {
+            val a = pulse(u01(t, 0.50f))
+            ty -= 5f * a
+            sx += 0.05f * a
+            sy -= 0.03f * a
+        }
+        MochiTouch.TapWiggle -> {
+            val w = pulse(u01(t, 0.80f))
+            rot += 7f * w * sin(2f * PI.toFloat() * 2.4f * t)
+        }
+        MochiTouch.NearLeft -> {
+            val out = envelope(t, 0.12f, 0.50f, 0.33f)
+            tx -= 7f * out
+            rot -= 4f * out
+            edx -= 2f * out
+            edy += 1f * out
+        }
+        MochiTouch.NearRight -> {
+            val out = envelope(t, 0.12f, 0.50f, 0.33f)
+            tx += 7f * out
+            rot += 4f * out
+            edx += 2f * out
+            edy += 1f * out
+        }
+        MochiTouch.SignInBeat -> {
+            val a = pulse(u01(t, 0.55f))
+            ty -= 8f * a
+            sy += 0.06f * a
+            sx -= 0.03f * a
+            rot += 2f * a
+        }
+    }
+
+    return MochiPose(tx, ty, rot, sx, sy, edx, edy, eye)
+}

@@ -1,6 +1,7 @@
 package ai.freein.app.ui.shell
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,8 +50,11 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.sp
+import ai.freein.app.ui.Allura
 import ai.freein.app.ui.Freein
 import ai.freein.app.ui.Manrope
 
@@ -95,84 +99,51 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(72.dp))
-            // The mascot is the one thing on this page a person can poke. A tap gives one of three
-            // answers in turn - a smile, a wiggle, a surprised face - and when the page sits idle it
-            // hops down towards the button and back by itself, so a person waiting sees something
-            // alive rather than a still image. With the phone's animations switched off nothing
-            // moves: the tap still changes the face, which is the simple state change it degrades to.
-            var taps by remember { mutableStateOf(0) }
-            var mood by remember { mutableStateOf(MochiState.Idle) }
-            var hopTarget by remember { mutableStateOf(0f) }
+            // The mascot is the one thing on this page a person can poke, and it fills the space
+            // that copy would otherwise fill. It has a pool of behaviours it picks from at random
+            // (MochiPlay owns that, and the one clock that drives it), a tap near its edge makes it
+            // lean towards the finger, and the sign-in press gets one happy beat before Google's
+            // sheet covers the screen. The box is a fixed size, so nothing it does moves the layout
+            // and nothing it does can reach the button.
             val motion = animationsAllowed()
+            val player = rememberMochiPlayer()
             val scope = rememberCoroutineScope()
-            val hop by animateFloatAsState(
-                targetValue = if (motion) hopTarget else 0f,
-                animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
-                label = "mascot-hop",
-            )
-            val squash by animateFloatAsState(
-                targetValue = if (motion && mood == MochiState.Happy) 1.06f else 1f,
-                animationSpec = tween(durationMillis = 220),
-                label = "mascot-squash",
-            )
-            // A tap is a reaction, not a toggle: the face answers for a moment and then goes back to
-            // waiting. Cycling the three means the fourth tap does not repeat the first answer.
-            LaunchedEffect(taps) {
-                if (taps == 0) return@LaunchedEffect
-                mood = when (taps % 3) {
-                    1 -> MochiState.Happy
-                    2 -> MochiState.Surprised
-                    else -> MochiState.Happy
-                }
-                delay(1400)
-                mood = MochiState.Idle
-            }
-            // Idle behaviour: nine quiet seconds, then one hop towards the button and back.
-            LaunchedEffect(taps, motion) {
-                if (!motion) return@LaunchedEffect
-                while (true) {
-                    delay(9000)
-                    hopTarget = 18f
-                    delay(560)
-                    hopTarget = 0f
-                }
-            }
-            androidx.compose.foundation.layout.Box(
+            Box(
                 modifier = Modifier
-                    .offset(y = hop.dp)
-                    .scale(squash)
-                    .clickable(interactionSource = androidx.compose.foundation.interaction.MutableInteractionSource(), indication = null) {
-                        taps += 1
+                    .size(132.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures { at ->
+                            val w = size.width.toFloat()
+                            val h = size.height.toFloat()
+                            val cx = w / 2f
+                            // Away from the middle counts as "near it": the mascot notices the hand
+                            // rather than taking it as a poke.
+                            val near = kotlin.math.abs(at.x - cx) > w * 0.30f || at.y > h * 0.74f
+                            player.tap(near = near, fromLeft = at.x < cx)
+                        }
                     }
                     .testTag("login-mascot"),
+                contentAlignment = Alignment.Center,
             ) {
-                MochiAnimated(size = 128.dp, state = mood)
+                MochiPlay(size = 132.dp, player = player, motionEnabled = motion)
             }
-            Spacer(Modifier.height(22.dp))
-            // The wordmark wears the site's heading face: Allura, the script the page's h1 uses
-            // (site/style.css declares it for the big headings and serves allura-latin.woff2). It is
-            // bundled in the app as res/font/allura_regular.ttf, not borrowed from the system, and
-            // it is set larger because a script face at 30sp reads smaller than Manrope does.
-            Text(
-                "freein",
-                color = c.ink,
-                fontSize = 44.sp,
-                fontWeight = FontWeight.Normal,
-                fontFamily = Allura,
-                modifier = Modifier.testTag("login-wordmark"),
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Free, because sponsors pay for it.",
-                color = c.ink2,
-                fontSize = 14.sp,
-                fontFamily = Manrope,
-                textAlign = TextAlign.Center,
-            )
 
-            Spacer(Modifier.weight(1f))
-
-            GoogleButton(busy = busy, onClick = onGoogle)
+            GoogleButton(
+                busy = busy,
+                onClick = {
+                    if (motion) {
+                        // One beat of the mascot first, then Google's sheet. Short enough that the
+                        // press still feels immediate, and skipped entirely with animations off.
+                        player.signInBeat()
+                        scope.launch {
+                            delay(340)
+                            onGoogle()
+                        }
+                    } else {
+                        onGoogle()
+                    }
+                },
+            )
             // The consent, under the button now, in the words he chose.
             val consent = buildAnnotatedString {
                 val linkStart = CONSENT_SENTENCE.indexOf("read the privacy page")
