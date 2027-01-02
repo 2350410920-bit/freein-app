@@ -414,8 +414,13 @@ private fun MessageBubble(
         // you can see the edges of next to his message. Errors stay plain: an error is a note from
         // the app, not something the assistant said.
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-            val text = if (message.text.isEmpty()) "…" else message.text
-            if (message.error) {
+            // Nothing is drawn for an answer that has not said anything yet. An empty bubble with
+            // three dots in it reads as a stalled screen; the status line below says what is
+            // happening, so that is the only thing on the page until the first word arrives.
+            val text = message.text
+            if (text.isBlank() && !message.error) {
+                // draw nothing
+            } else if (message.error) {
                 Text(
                     text = text,
                     color = textColor,
@@ -426,7 +431,11 @@ private fun MessageBubble(
             } else {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        // The bubble is the size of what it says, up to most of the screen - the
+                        // same rule his own messages follow, so a two-word answer looks like two
+                        // words and a paragraph wraps. Full-bleed bubbles made every answer look
+                        // like the same block of text.
+                        .widthIn(max = 320.dp)
                         .background(D.surface, RoundedCornerShape(20.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                         .testTag("answer"),
@@ -472,7 +481,7 @@ private fun MessageBubble(
         ) {
             SelectionContainer {
                 Text(
-                    text = if (message.text.isEmpty()) "…" else message.text,
+                    text = message.text,
                     color = textColor,
                     fontSize = 15.sp,
                     lineHeight = 21.sp,

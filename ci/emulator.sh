@@ -29,7 +29,9 @@ grep -q 'OK (' instrumentation.txt || R=1
 $A shell wm size 1080x2340
 $A shell wm density 400
 sleep 3
-$A shell am instrument -w -e class ai.freein.app.InsetsTest -e frameSuffix b ai.freein.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation-insets.txt
+# The bubble-width test runs here too: bubble widths are exactly the thing that must not be tuned
+# to one screen, and this pass is a different size and density.
+$A shell am instrument -w -e class ai.freein.app.InsetsTest,ai.freein.app.AgentFlowTest#bubblesHugTheirText -e frameSuffix b ai.freein.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation-insets.txt
 grep -q 'OK (' instrumentation-insets.txt || R=1
 # back to the size the rest of this script assumes
 $A shell wm size 1080x2144
