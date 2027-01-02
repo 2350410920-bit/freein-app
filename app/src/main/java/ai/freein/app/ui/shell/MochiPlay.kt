@@ -494,6 +494,11 @@ fun MochiPlay(
                     "fall" -> player.fallOver(driver)
                     "greet" -> player.greet(driver)
                     "walk" -> player.walkHop(driver)
+                    // The facings, held rather than returned from: a capture needs the side view to
+                    // stay on screen long enough to be photographed.
+                    "quarter" -> player.turnTo(1, driver)
+                    "side" -> player.turnTo(2, driver)
+                    "back" -> player.turnTo(3, driver)
                 }
             }
         }

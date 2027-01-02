@@ -97,7 +97,7 @@ echo "== login frames: $(ls shots/lb*.png 2>/dev/null | wc -l)"
 # The character's scenes. A fall comes every three to six minutes, so the page takes a debug extra
 # that plays one scene a second after it opens: same composable, same clock, no test-only drawing.
 echo "=== mascot scenes: greet, walk, fall, and a tap that gets it up"
-for scene in greet walk; do
+for scene in greet walk quarter side back; do
   $A shell am force-stop ai.freein.app
   $A shell am start -n ai.freein.app/.MainActivity --ez loginPreview true --es loginScene $scene >/dev/null || true
   sleep 1
