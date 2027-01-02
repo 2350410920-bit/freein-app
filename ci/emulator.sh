@@ -38,6 +38,17 @@ $A shell wm size 1080x2144
 $A shell wm density 440
 sleep 2
 
+# The typing indicator is motion, and a still frame cannot prove motion. One short recording of a
+# held turn, with the dots running in real time, pulled with the frames so it can be watched rather
+# than inferred. The test sleeps six seconds with the dots up; the recorder covers that window.
+echo "=== recording the typing indicator"
+$A shell screenrecord --time-limit 16 --bit-rate 5000000 /sdcard/typing.mp4 &
+sleep 2
+$A shell am instrument -w -e class ai.freein.app.AgentFlowTest#theAnswerSideShowsTypingDotsBeforeAnythingArrives ai.freein.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation-typing.txt
+grep -q 'OK (' instrumentation-typing.txt || R=1
+sleep 9
+$A pull /sdcard/typing.mp4 shots/typing.mp4 >/dev/null 2>&1 || echo "== no recording pulled"
+
 # Pull whatever the tests wrote. This used to be a fixed list of names, which silently dropped
 # every new frame - the one taken at the moment a test failed included.
 mkdir -p shots

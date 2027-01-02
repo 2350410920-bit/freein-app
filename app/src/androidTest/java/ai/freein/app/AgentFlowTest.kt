@@ -495,6 +495,9 @@ class AgentFlowTest {
             compose.mainClock.advanceTimeBy(170)
             shot("82-typing-c")
             compose.mainClock.autoAdvance = true
+            // Held on screen long enough for the recording in ci/emulator.sh to catch the loop
+            // running in real time: three frames are a sequence, a few seconds are the motion.
+            Thread.sleep(6_000)
         } finally {
             holdChat.set(false)
         }
