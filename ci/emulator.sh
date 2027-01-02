@@ -10,6 +10,14 @@ A=/usr/local/lib/android/sdk/platform-tools/adb
 R=0
 
 $A shell settings put global hide_error_dialogs 1 || true
+# The typing indicator asks the system whether animations are on and draws three still dots when
+# they are not, which is the behaviour Ash asked for. A CI emulator with animation scales at 0
+# would therefore photograph a deliberate still and prove nothing, so the scales are set to 1 here
+# and the value is printed, so a frame set can always be read against the setting that produced it.
+$A shell settings put global animator_duration_scale 1 || true
+$A shell settings put global transition_animation_scale 1 || true
+$A shell settings put global window_animation_scale 1 || true
+echo "== animator_duration_scale: $($A shell settings get global animator_duration_scale | tr -d '\r')"
 
 # 393x780dp, the artboard's proportions: 1080/440*160 = 392.7, 2144/440*160 = 779.6.
 $A shell wm size 1080x2144 || true
@@ -42,12 +50,14 @@ sleep 2
 # held turn, with the dots running in real time, pulled with the frames so it can be watched rather
 # than inferred. The test sleeps six seconds with the dots up; the recorder covers that window.
 echo "=== recording the typing indicator"
-$A shell screenrecord --time-limit 16 --bit-rate 5000000 /sdcard/typing.mp4 &
+$A shell screenrecord --time-limit 16 --bit-rate 5000000 --size 540x1200 /sdcard/typing.mp4 > screenrecord.txt 2>&1 &
 sleep 2
 $A shell am instrument -w -e class ai.freein.app.AgentFlowTest#theAnswerSideShowsTypingDotsBeforeAnythingArrives ai.freein.app.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation-typing.txt
 grep -q 'OK (' instrumentation-typing.txt || R=1
 sleep 9
 $A pull /sdcard/typing.mp4 shots/typing.mp4 >/dev/null 2>&1 || echo "== no recording pulled"
+echo "== screenrecord said: $(cat screenrecord.txt | tr '\n' ' ' | head -c 400)"
+ls -l shots/typing.mp4 2>/dev/null || true
 
 # Pull whatever the tests wrote. This used to be a fixed list of names, which silently dropped
 # every new frame - the one taken at the moment a test failed included.
