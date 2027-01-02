@@ -131,10 +131,53 @@ fun LoginScreen(
             // The space the character has always taken, kept exactly as it was: same size, same
             // place. The character itself is drawn on its own layer over the page (below), so it can
             // leave this box without the column moving.
+            // The box that has always been here, and the one that takes the taps: it is in the
+            // ordinary layout, so a touch reaches it exactly as it always did. The character is
+            // drawn on the layer above, at this box's place.
             Box(
                 modifier = Modifier
                     .size(132.dp)
-                    .onGloballyPositioned { mascotAt = it.positionInRoot() },
+                    .onGloballyPositioned { mascotAt = it.positionInRoot() }
+                    .pointerInput(Unit) {
+                        detectTapGestures(onPress = { at ->
+                            // Where the hand lands is where it looks: the offset from the middle of
+                            // the mascot, normalised, eased into a gaze. On a phone there is no
+                            // hover, so the press is the moment the mascot has a target.
+                            val w = size.width.toFloat()
+                            val h = size.height.toFloat()
+                            player.lookAt((at.x - w / 2f) / (w / 2f), (at.y - h / 2f) / (h / 2f), scope)
+                        }) { at ->
+                            val w = size.width.toFloat()
+                            val h = size.height.toFloat()
+                            val cx = w / 2f
+                            // The target is the body itself, not the box around it: a tap on the
+                            // drawn body is a poke, a tap in the empty corner of the box is only
+                            // the hand being noticed. That is Ash's rule, and it is why the hit
+                            // test walks the body path instead of the rectangle.
+                            val onBody = ai.freein.app.ui.shell.mochiHitsBody(at.x, at.y, w, h)
+                            // Debug builds only, and only so a capture or a failing test can say
+                            // whether a tap arrived at all and whether it counted as the body.
+                            ai.freein.app.ui.shell.MochiTrace.say(
+                                "tap %.0f,%.0f of %.0fx%.0f body=%s".format(at.x, at.y, w, h, onBody),
+                            )
+                            // While it is on the floor a tap means "get up", not "do a trick".
+                            if (!player.wakeIfDown()) {
+                                if (onBody) {
+                                    // Only a poke makes a sound, and only if sound is on right now.
+                                    val egg = player.poke(fromLeft = at.x < cx, scope)
+                                    ai.freein.app.ui.shell.Sounds.play(
+                                        ctx,
+                                        if (egg) ai.freein.app.ui.shell.Sounds.EASTER
+                                        else ai.freein.app.ui.shell.Sounds.POKE,
+                                        ai.freein.app.SettingsStore(ctx).load().soundOn,
+                                    )
+                                } else {
+                                    player.tap(near = true, fromLeft = at.x < cx)
+                                }
+                            }
+                        }
+                    }
+                    .testTag("login-mascot"),
             )
 
             Spacer(Modifier.height(22.dp))
@@ -249,46 +292,7 @@ fun LoginScreen(
                         )
                     }
                     .size(132.dp)
-                    .pointerInput(Unit) {
-                        detectTapGestures(onPress = { at ->
-                            // Where the hand lands is where it looks: the offset from the middle of
-                            // the mascot, normalised, eased into a gaze. On a phone there is no
-                            // hover, so the press is the moment the mascot has a target.
-                            val w = size.width.toFloat()
-                            val h = size.height.toFloat()
-                            player.lookAt((at.x - w / 2f) / (w / 2f), (at.y - h / 2f) / (h / 2f), scope)
-                        }) { at ->
-                            val w = size.width.toFloat()
-                            val h = size.height.toFloat()
-                            val cx = w / 2f
-                            // The target is the body itself, not the box around it: a tap on the
-                            // drawn body is a poke, a tap in the empty corner of the box is only
-                            // the hand being noticed. That is Ash's rule, and it is why the hit
-                            // test walks the body path instead of the rectangle.
-                            val onBody = ai.freein.app.ui.shell.mochiHitsBody(at.x, at.y, w, h)
-                            // Debug builds only, and only so a capture or a failing test can say
-                            // whether a tap arrived at all and whether it counted as the body.
-                            ai.freein.app.ui.shell.MochiTrace.say(
-                                "tap %.0f,%.0f of %.0fx%.0f body=%s".format(at.x, at.y, w, h, onBody),
-                            )
-                            // While it is on the floor a tap means "get up", not "do a trick".
-                            if (!player.wakeIfDown()) {
-                                if (onBody) {
-                                    // Only a poke makes a sound, and only if sound is on right now.
-                                    val egg = player.poke(fromLeft = at.x < cx, scope)
-                                    ai.freein.app.ui.shell.Sounds.play(
-                                        ctx,
-                                        if (egg) ai.freein.app.ui.shell.Sounds.EASTER
-                                        else ai.freein.app.ui.shell.Sounds.POKE,
-                                        ai.freein.app.SettingsStore(ctx).load().soundOn,
-                                    )
-                                } else {
-                                    player.tap(near = true, fromLeft = at.x < cx)
-                                }
-                            }
-                        }
-                    }
-                    .testTag("login-mascot"),
+                    .testTag("login-mascot-draw"),
                 contentAlignment = Alignment.Center,
             ) {
                 MochiPlay(
