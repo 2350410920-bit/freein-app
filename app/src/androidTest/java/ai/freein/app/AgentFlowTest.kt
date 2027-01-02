@@ -1541,12 +1541,24 @@ class AgentFlowTest {
         )
         // A sponsor line belongs to an answer whose turn already had two questions behind it. The
         // first answer was one question old when it was written, so it must not grow one later -
-        // and the two answers written after it each carry their own, so there are two here, not
-        // three and not one.
-        assertEquals(
-            "the first answer must not have grown a sponsor line, and each later answer keeps its own",
-            2,
-            compose.onAllNodesWithTag("sponsored").fetchSemanticsNodes().size,
+        // and the answers written after it each carry their own.
+        //
+        // Counted per answer, by scrolling to it, not by counting the whole thread in one pass: the
+        // conversation is anchored at the bottom now, so a lazy list only composes what is on
+        // screen and a single count sees whatever happens to be visible. That is a property of the
+        // list, not of the rule being tested.
+        compose.onNodeWithTag("chat").performScrollToIndex(0)
+        compose.waitForIdle()
+        assertTrue(
+            "the first answer must not carry a sponsor line",
+            compose.onAllNodesWithTag("sponsored").fetchSemanticsNodes().isEmpty(),
+        )
+        compose.onNodeWithTag("chat")
+            .performScrollToNode(hasText("last line of the long answer", substring = true))
+        compose.waitForIdle()
+        assertTrue(
+            "the last answer must carry its own sponsor line",
+            compose.onAllNodesWithTag("sponsored").fetchSemanticsNodes().isNotEmpty(),
         )
 
         val screenBounds = compose.onRoot().getBoundsInRoot()

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -331,10 +332,18 @@ fun ChatScreen(
                 }
                 Spacer(Modifier.weight(1f))
             } else {
+            // The list wraps its own height and the box puts it at the bottom, so a conversation
+            // shorter than the screen sits on the composer instead of hanging under the header.
+            // A LazyColumn always fills the height it is given, so the alignment cannot come from
+            // the arrangement: it has to come from the box around it.
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Bottom,
+            ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
-                    .weight(1f)
+                    .wrapContentHeight(Alignment.Bottom)
                     .fillMaxWidth()
                     .testTag("chat"),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
@@ -450,6 +459,7 @@ fun ChatScreen(
                 // Agent activity is not part of the conversation. It hangs off the answer that
                 // turn produced, behind one small line under it, and only that turn's own calls
                 // are behind its door.
+            }
             }
             }
         }
