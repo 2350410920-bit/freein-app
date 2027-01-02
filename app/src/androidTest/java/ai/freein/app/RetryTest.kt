@@ -184,9 +184,18 @@ class RetryTest {
         // Give a retry, if there were going to be one, time to happen.
         Thread.sleep(2_500)
         assertEquals("a 4xx was retried; a refusal is an answer, not a failure to repeat", 1, chatCalls.get())
+        // The endpoint's own sentence is printable ASCII, so the app shows it as written rather than
+        // replacing it: that is the Failures gate working, and it is what the person reads.
         assertTrue(
             "the refusal was not shown to the person",
-            compose.onAllNodesWithText("freein", substring = true).fetchSemanticsNodes().isNotEmpty(),
+            compose.onAllNodesWithText("already used for different words", substring = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
+        // And their message is still on the screen to send again: a refusal is not a reason to lose it.
+        assertTrue(
+            "the message was taken off the screen by the refusal",
+            compose.onAllNodesWithText("this one is a refusal", substring = true)
+                .fetchSemanticsNodes().isNotEmpty(),
         )
         shot("86-refusal-not-retried")
     }
