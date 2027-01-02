@@ -108,7 +108,7 @@ private class PokeBeat(override val face: MochiState, val fromLeft: Boolean) : B
  * are single gestures; a stage is a short scene made of them. Only one stage runs at a time, and
  * every one of them ends back at [Idle].
  */
-enum class MochiStage { Idle, Greet, WalkHop, Fall, Struggle, Down, GetUp }
+enum class MochiStage { Idle, Greet, WalkHop, Fall, Struggle, Down, GetUp, Egg }
 
 /**
  * Debug builds write every state change, with the thing that caused it, to logcat under one tag.
@@ -157,6 +157,11 @@ private const val SACCADE_MS = 45f
 
 /** How long a wobble lasts, and how far it swings. */
 private const val WOBBLE_MS = 620f
+/** Five pokes inside this many milliseconds is the easter egg; slower than this and it is just taps. */
+private const val POKE_WINDOW_MS = 4_000L
+
+/** What it says when it has had enough. */
+internal const val EGG_LINE = "ok ok i'm dizzy q-q"
 private const val WOBBLE_DEGREES = 7f
 
 /** Degrees of head tilt at a full sideways glance. Small on purpose: this is a look, not a swoon. */
@@ -375,6 +380,9 @@ class MochiPlayer internal constructor() {
     // ---------------------------------------------------------------- the scenes
 
     /** Short hops, like walking in place: every twelve to twenty seconds. */
+    /** When each recent poke landed, so five inside the window can be told from five over a minute. */
+    private val pokeAt = ArrayDeque<Long>()
+
     internal fun nextWalkMillis(): Long = 12_000L + random.nextLong(8_000L)
 
     /** A greeting: the common one, so it comes on the first idle minute, not the third. */
@@ -532,7 +540,25 @@ class MochiPlayer internal constructor() {
      * Something poked it. The body is pushed away from the side the finger came from, springs back
      * with one overshoot, and the face is one of three picked at random.
      */
-    fun poke(fromLeft: Boolean) {
+    fun poke(fromLeft: Boolean, scope: CoroutineScope): Boolean {
+        // Five pokes in a row and it stops flinching: it puffs up, spins once, says so, and settles.
+        // The window is what stops a slow, absent-minded poke over a minute from adding up to it.
+        val now = System.currentTimeMillis()
+        while (pokeAt.isNotEmpty() && now - pokeAt.first() > POKE_WINDOW_MS) pokeAt.removeFirst()
+        pokeAt.addLast(now)
+        if (pokeAt.size >= 5) {
+            pokeAt.clear()
+            MochiTrace.say("cause=easter egg")
+            stageJob = scope.launch {
+                stage = MochiStage.Egg
+                request(IdleBeat(MochiBeat.Spin))
+                bubble = EGG_LINE
+                delay(2_600L)
+                bubble = null
+                stage = MochiStage.Idle
+            }
+            return true
+        }
         val face = when (random.nextInt(3)) {
             0 -> MochiState.Shy
             1 -> MochiState.Squint
@@ -540,6 +566,7 @@ class MochiPlayer internal constructor() {
         }
         MochiTrace.say("cause=poke face=$face")
         request(PokeBeat(face, fromLeft))
+        return false
     }
 
     /** The blink clock fired: play one, and sometimes two. */
@@ -650,7 +677,7 @@ fun MochiPlay(
                     // faces it pulls. Debug only, like every other name in this list.
                     "poke" -> {
                         repeat(4) {
-                            player.poke(fromLeft = it % 2 == 0)
+                            player.poke(fromLeft = it % 2 == 0, driver)
                             delay(900L)
                         }
                     }

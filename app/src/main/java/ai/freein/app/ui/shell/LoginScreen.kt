@@ -136,12 +136,13 @@ fun LoginScreen(
                             if (!player.wakeIfDown()) {
                                 if (onBody) {
                                     // Only a poke makes a sound, and only if sound is on right now.
+                                    val egg = player.poke(fromLeft = at.x < cx, scope)
                                     ai.freein.app.ui.shell.Sounds.play(
                                         ctx,
-                                        ai.freein.app.ui.shell.Sounds.POKE,
+                                        if (egg) ai.freein.app.ui.shell.Sounds.EASTER
+                                        else ai.freein.app.ui.shell.Sounds.POKE,
                                         ai.freein.app.SettingsStore(ctx).load().soundOn,
                                     )
-                                    player.poke(fromLeft = at.x < cx)
                                 } else {
                                     player.tap(near = true, fromLeft = at.x < cx)
                                 }
