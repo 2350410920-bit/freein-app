@@ -748,7 +748,7 @@ class AgentFlowTest {
      * ruled out.
      */
     @Test
-    fun theLoginPageIsGoogleAndTheConsentIsAboveTheButton() {
+    fun theLoginPageIsGoogleAndTheConsentIsUnderTheButton() {
         scenario.close()
         ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("freein", Context.MODE_PRIVATE)
@@ -777,12 +777,18 @@ class AgentFlowTest {
         consent.assertTextContains("keeps your prompts and answers", substring = true)
         consent.assertTextContains("may use them to train models", substring = true)
         consent.assertTextContains("read the privacy page", substring = true)
-        // Above the button, by geometry rather than by order in the file.
-        val consentBottom = consent.getBoundsInRoot().bottom
-        val buttonTop = compose.onNodeWithTag("login-google").getBoundsInRoot().top
+        // Under the button, by geometry rather than by order in the file: he moved the sentence
+        // there, and the link and the wording are unchanged.
+        val consentTop = consent.getBoundsInRoot().top
+        val buttonBottom = compose.onNodeWithTag("login-google").getBoundsInRoot().bottom
         assertTrue(
-            "the consent sits below the button (consent bottom $consentBottom, button top $buttonTop)",
-            consentBottom <= buttonTop,
+            "the consent sits above the button (consent top $consentTop, button bottom $buttonBottom)",
+            consentTop >= buttonBottom,
+        )
+        // The real Google mark, from the app's own resources, is on the button.
+        assertTrue(
+            "the Google mark is not on the button",
+            compose.onAllNodesWithTag("login-google-mark").fetchSemanticsNodes().isNotEmpty(),
         )
         shot("9-login")
     }

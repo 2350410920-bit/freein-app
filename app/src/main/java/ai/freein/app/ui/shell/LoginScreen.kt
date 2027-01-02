@@ -1,6 +1,7 @@
 package ai.freein.app.ui.shell
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -19,6 +21,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,7 +42,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.sp
 import ai.freein.app.ui.Freein
 import ai.freein.app.ui.Manrope
@@ -80,8 +95,59 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(72.dp))
-            // The mascot waits rather than performs: the slow idle loop is the whole motion.
-            MochiAnimated(size = 96.dp, state = MochiState.Idle, modifier = Modifier.testTag("login-mascot"))
+            // The mascot is the one thing on this page a person can poke. A tap gives one of three
+            // answers in turn - a smile, a wiggle, a surprised face - and when the page sits idle it
+            // hops down towards the button and back by itself, so a person waiting sees something
+            // alive rather than a still image. With the phone's animations switched off nothing
+            // moves: the tap still changes the face, which is the simple state change it degrades to.
+            var taps by remember { mutableStateOf(0) }
+            var mood by remember { mutableStateOf(MochiState.Idle) }
+            var hopTarget by remember { mutableStateOf(0f) }
+            val motion = animationsAllowed()
+            val scope = rememberCoroutineScope()
+            val hop by animateFloatAsState(
+                targetValue = if (motion) hopTarget else 0f,
+                animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+                label = "mascot-hop",
+            )
+            val squash by animateFloatAsState(
+                targetValue = if (motion && mood == MochiState.Happy) 1.06f else 1f,
+                animationSpec = tween(durationMillis = 220),
+                label = "mascot-squash",
+            )
+            // A tap is a reaction, not a toggle: the face answers for a moment and then goes back to
+            // waiting. Cycling the three means the fourth tap does not repeat the first answer.
+            LaunchedEffect(taps) {
+                if (taps == 0) return@LaunchedEffect
+                mood = when (taps % 3) {
+                    1 -> MochiState.Happy
+                    2 -> MochiState.Surprised
+                    else -> MochiState.Happy
+                }
+                delay(1400)
+                mood = MochiState.Idle
+            }
+            // Idle behaviour: nine quiet seconds, then one hop towards the button and back.
+            LaunchedEffect(taps, motion) {
+                if (!motion) return@LaunchedEffect
+                while (true) {
+                    delay(9000)
+                    hopTarget = 18f
+                    delay(560)
+                    hopTarget = 0f
+                }
+            }
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .offset(y = hop.dp)
+                    .scale(squash)
+                    .clickable(interactionSource = androidx.compose.foundation.interaction.MutableInteractionSource(), indication = null) {
+                        taps += 1
+                    }
+                    .testTag("login-mascot"),
+            ) {
+                MochiAnimated(size = 128.dp, state = mood)
+            }
             Spacer(Modifier.height(22.dp))
             Text(
                 "freein",
@@ -102,7 +168,8 @@ fun LoginScreen(
 
             Spacer(Modifier.weight(1f))
 
-            // The consent, above the button, in the words he chose.
+            GoogleButton(busy = busy, onClick = onGoogle)
+            // The consent, under the button now, in the words he chose.
             val consent = buildAnnotatedString {
                 val linkStart = CONSENT_SENTENCE.indexOf("read the privacy page")
                 append(CONSENT_SENTENCE.substring(0, linkStart))
@@ -128,7 +195,7 @@ fun LoginScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 14.dp)
+                    .padding(top = 14.dp)
                     .clickable(interactionSource = androidx.compose.foundation.interaction.MutableInteractionSource(), indication = null) {
                         // A tap anywhere on the sentence opens the page: the underlined words are the
                         // affordance, and a person who taps the line rather than the words meant the
@@ -137,8 +204,6 @@ fun LoginScreen(
                     }
                     .testTag("login-consent"),
             )
-
-            GoogleButton(busy = busy, onClick = onGoogle)
 
             if (error != null) {
                 Text(
@@ -175,7 +240,13 @@ private fun GoogleButton(busy: Boolean, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GoogleMark(size = 18.dp)
+        // Google's own "G", from their branding page, not a drawing of it.
+        Image(
+            painter = painterResource(ai.freein.app.R.drawable.google_g),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(20.dp).testTag("login-google-mark"),
+        )
         Spacer(Modifier.width(10.dp))
         Text(
             if (busy) "Signing in..." else "Continue with Google",
@@ -187,31 +258,3 @@ private fun GoogleButton(busy: Boolean, onClick: () -> Unit) {
     }
 }
 
-/**
- * The Google mark, drawn rather than imported: four arcs and the bar, in Google's own colours, so
- * the button does not depend on an image asset and stays crisp at any size.
- */
-@Composable
-fun GoogleMark(size: androidx.compose.ui.unit.Dp = 18.dp) {
-    val blue = Color(0xFF4285F4)
-    val red = Color(0xFFEA4335)
-    val yellow = Color(0xFFFBBC05)
-    val green = Color(0xFF34A853)
-    Canvas(modifier = Modifier.size(size)) {
-        val stroke = this.size.minDimension * 0.22f
-        val inset = stroke / 2f
-        val arcSize = Size(this.size.width - stroke, this.size.height - stroke)
-        val topLeft = Offset(inset, inset)
-        // Clockwise from the top: red, blue, green, yellow - the order the mark uses.
-        drawArc(color = red, startAngle = 215f, sweepAngle = 70f, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(stroke))
-        drawArc(color = blue, startAngle = 285f, sweepAngle = 90f, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(stroke))
-        drawArc(color = green, startAngle = 15f, sweepAngle = 90f, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(stroke))
-        drawArc(color = yellow, startAngle = 105f, sweepAngle = 110f, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(stroke))
-        // The bar that makes the G a G, from the middle out to the right edge.
-        drawRect(
-            color = blue,
-            topLeft = Offset(this.size.width * 0.48f, this.size.height * 0.5f - stroke / 2f),
-            size = Size(this.size.width * 0.52f, stroke),
-        )
-    }
-}
