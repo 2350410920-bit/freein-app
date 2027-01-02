@@ -259,6 +259,9 @@ class AgentFlowTest {
             .getSharedPreferences("freein", Context.MODE_PRIVATE)
             .edit()
             .putString("invite", "TEST-INVITE")
+            // The door is the session now, not the code: a suite that seeds only a code would open
+            // on the login page and every flow test would fail on a screen it was not testing.
+            .putString("sessionToken", "fi_s_testtoken")
             .putBoolean("autoApprove", false)
             .putBoolean("askWrite", true)
             .putBoolean("askShell", true)
@@ -467,24 +470,35 @@ class AgentFlowTest {
     }
 
     /**
-     * The live line while a turn runs. With the stream held open and nothing back yet, the app knows
-     * exactly one thing - the model has not said anything - and that is "thinking". The step cases
-     * are driven by the same mock in the tool tests, where the heading is the model's own line.
+     * The indicator while a turn runs: three dots in a bubble on the answer side, and no words at
+     * all. The frames are taken a beat apart because a still frame cannot show a sequence - three
+     * of them at different moments show which dot is lit when.
      */
     @Test
-    fun theLiveLineSaysThinkingBeforeAnythingArrives() {
+    fun theAnswerSideShowsTypingDotsBeforeAnythingArrives() {
         holdChat.set(true)
         try {
             compose.onNodeWithTag("input").performTextInput("what is in my notes")
             compose.onNodeWithTag("send").performClick()
             compose.waitUntil(20_000) {
-                compose.onAllNodesWithTag("turn-live").fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithTag("typing").fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue(
-                "the live line should say thinking before anything arrives",
-                compose.onAllNodesWithText("thinking", substring = true).fetchSemanticsNodes().isNotEmpty(),
+                "the word thinking is still on the screen while a turn runs",
+                compose.onAllNodesWithText("thinking", substring = true).fetchSemanticsNodes().isEmpty(),
             )
-            shot("82-live-thinking")
+            // The test clock does not advance on its own, so a sleeping test would photograph the
+            // same frame three times and prove nothing about the sequence. The clock is stepped by
+            // hand here: the dots run a 520ms beat with a third of it between them, so 170ms lands
+            // each shot on the next dot.
+            compose.mainClock.autoAdvance = false
+            compose.mainClock.advanceTimeBy(60)
+            shot("82-typing-a")
+            compose.mainClock.advanceTimeBy(170)
+            shot("82-typing-b")
+            compose.mainClock.advanceTimeBy(170)
+            shot("82-typing-c")
+            compose.mainClock.autoAdvance = true
         } finally {
             holdChat.set(false)
         }
@@ -592,8 +606,9 @@ class AgentFlowTest {
         shot("77-delete-done")
 
         compose.onNodeWithTag("delete-done").performClick()
+        // Signing out lands on the login page, not on a code field: Google is the only way in.
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("login-google").fetchSemanticsNodes().isNotEmpty()
         }
         val stored = SettingsStore(ctx).load()
         assertEquals("the session outlived the delete", "", stored.sessionToken)
@@ -725,12 +740,15 @@ class AgentFlowTest {
         }
     }
 
-    /** The invite code is the door: a wrong code stops at the door, a good one opens it. */
+    /**
+     * The way in is Google, and nothing else. Two things are asserted rather than described: there
+     * is no code field on the screen, and the consent sentence sits ABOVE the button - a sentence
+     * under the button is one a person can press past without reading, which is the thing Ash
+     * ruled out.
+     */
     @Test
-    fun inviteGate() {
+    fun theLoginPageIsGoogleAndTheConsentIsAboveTheButton() {
         scenario.close()
-        // The gate checks the code against the endpoint the app has saved, so the saved
-        // endpoint has to be the mock. The intent extras only reach the view model.
         ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("freein", Context.MODE_PRIVATE)
             .edit().clear()
@@ -743,36 +761,54 @@ class AgentFlowTest {
         scenario = relaunch(intent)
 
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("login-google").fetchSemanticsNodes().isNotEmpty()
         }
-        shot("9-invite-wrong")
-        // A phone set to Thai opens a Thai keyboard for this field. What it produces must not reach
-        // the code: the field takes A-Z and 0-9 only, and upper-cases what it is given.
-        compose.onNodeWithTag("invite-code").performTextInput("\u0e01\u0e02\u0e03")
-        compose.onNodeWithTag("invite-code").assertTextEquals("")
-        compose.onNodeWithTag("invite-code").performTextInput("wrong1")
-        compose.onNodeWithTag("invite-code").assertTextEquals("WRONG1")
-        // With the keyboard open the button has to be on screen and tappable: the field used to grow
-        // past the keyboard and take Continue with it, which is why the old test had to send the code
-        // from the IME action instead of tapping the button.
-        compose.onNodeWithTag("invite-submit").assertIsDisplayed()
-        compose.onNodeWithTag("invite-submit").performClick()
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag("invite-error").assertTextContains("not one of ours", substring = true)
-        shot("10-invite-rejected")
+        assertTrue(
+            "the login page still offers a code field",
+            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "the mascot is not on the login page",
+            compose.onAllNodesWithTag("login-mascot").fetchSemanticsNodes().isNotEmpty(),
+        )
+        // The sentence, in his words, and the three things that must survive any shorter variant.
+        val consent = compose.onNodeWithTag("login-consent")
+        consent.assertTextContains("keeps your prompts and answers", substring = true)
+        consent.assertTextContains("may use them to train models", substring = true)
+        consent.assertTextContains("read the privacy page", substring = true)
+        // Above the button, by geometry rather than by order in the file.
+        val consentBottom = consent.getBoundsInRoot().bottom
+        val buttonTop = compose.onNodeWithTag("login-google").getBoundsInRoot().top
+        assertTrue(
+            "the consent sits below the button (consent bottom $consentBottom, button top $buttonTop)",
+            consentBottom <= buttonTop,
+        )
+        shot("9-login")
+    }
 
-        compose.onNodeWithTag("invite-code").performTextClearance()
-        compose.onNodeWithTag("invite-code").performTextInput("goodcd")
-        compose.onNodeWithTag("invite-code").assertTextEquals("GOODCD")
-        compose.onNodeWithTag("invite-submit").performClick()
-        Thread.sleep(2_500)
-        shot("11a-after-good-code")
+    /**
+     * The door is the session, not the code: a phone that already holds a session token opens
+     * straight into the app, which is what keeps a person who signed in with Google from meeting
+     * the login page again on every launch.
+     */
+    @Test
+    fun aStoredSessionOpensTheAppWithoutTheLoginPage() {
+        saveSettings(ApplicationProvider.getApplicationContext()) {
+            copy(invite = "", apiKey = "", sessionToken = "fi_s_testtoken", name = "Ash")
+        }
+        scenario.close()
+        scenario = relaunch(
+            Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString()),
+        )
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
-        shot("11-invite-accepted")
+        assertTrue(
+            "a stored session still shows the login page",
+            compose.onAllNodesWithTag("login-google").fetchSemanticsNodes().isEmpty(),
+        )
+        shot("9b-session-opens-app")
     }
 
     @After
@@ -889,6 +925,7 @@ class AgentFlowTest {
             .edit().clear()
             .putString("baseUrl", server.url("/v1").toString())
             .putString("invite", "TEST-INVITE")
+            .putString("sessionToken", "fi_s_testtoken")
             .putString("apiKey", "")
             .commit()
         val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
@@ -1076,74 +1113,43 @@ class AgentFlowTest {
         holdChat.set(false)
     }
 
-    /**
-     * Paste has to survive a real clipboard: a code with spaces and Thai around it still lands as
-     * six characters, and the error from a previous attempt goes away when it does.
-     */
-    @Test
-    fun pasteTakesSixCharactersAndClearsTheError() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        saveSettings(ctx) { copy(invite = "", apiKey = "", name = "") }
-        val intent = Intent(ctx, MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
-        scenario = relaunch(intent)
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
-        }
-        // A wrong code first, so there is an error on screen for Paste to clear.
-        compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
-        compose.onNodeWithTag("invite-code").performImeAction()
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag("invite-code").performTextClearance()
-        // Now a messy clipboard: spaces, Thai, lowercase, and the code buried inside it.
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("code", "  \u0e01\u0e02\u0e04 goodcd  "))
-        }
-        compose.onNodeWithTag("invite-paste").performClick()
-        compose.waitForIdle()
-        Thread.sleep(600)
-        shot("29-invite-paste")
-        compose.onNodeWithTag("invite-code").assertTextEquals("GOODCD")
-        assertTrue(
-            "the error stayed on screen after a good paste",
-            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isEmpty()
-        )
-    }
+    // The six-character code field and its Paste button are no longer on the way in: the app opens
+    // on the Google button and a code someone used before travels with that sign-in (InviteGate
+    // takes it as heldCode). The paste-and-normalise behaviour still exists in InviteScreen for the
+    // held code, but no screen a new person sees drives it, so the test that drove it is gone
+    // rather than left pointing at a tag that is not on the page.
 
     /**
-     * The refusal has to be readable with the keyboard up. It used to live inside the scrolling
-     * column, so on a short screen it wrapped under the Continue button and the second half of the
-     * sentence was off the bottom - an error the person cannot read is the same as no error.
+     * The way in is one button and one sentence. When the sign-in fails the reason has to land on
+     * the page, below the button, fully on screen: on a phone with no Google account the message is
+     * long, and an error that wraps off the bottom is the same as no error at all.
+     *
+     * The failure is the real one - an emulator has no Google account, so the tap produces the
+     * sentence the app actually shows - rather than a stubbed error string.
      */
     @Test
-    fun theErrorIsReadableWithTheKeyboardUp() {
+    fun theLoginErrorLandsOnScreenBelowTheButton() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = relaunch(intent)
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("login-google").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("invite-code").performTextInput("WRONG1")
-        // The keyboard stays up: that is the state the sentence used to be clipped in.
-        compose.onNodeWithTag("invite-code").performImeAction()
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-error").fetchSemanticsNodes().isNotEmpty()
+        shot("38-login")
+        compose.onNodeWithTag("login-google").performClick()
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithTag("login-error").fetchSemanticsNodes().isNotEmpty()
         }
         Thread.sleep(400)
-        shot("38-error-keyboard")
-        compose.onNodeWithTag("invite-error")
-            .assertTextContains("That code is not one of ours.", substring = true)
-        val err = compose.onNodeWithTag("invite-error").getBoundsInRoot()
+        shot("38-login-error")
+        val err = compose.onNodeWithTag("login-error").getBoundsInRoot()
         val root = compose.onRoot().getBoundsInRoot()
-        val button = compose.onNodeWithTag("invite-submit").getBoundsInRoot()
+        val button = compose.onNodeWithTag("login-google").getBoundsInRoot()
         assertTrue("the error runs past the bottom of the screen", err.bottom <= root.bottom)
         assertTrue("the error runs past the right edge of the screen", err.right <= root.right)
-        assertTrue("the error overlaps the Continue button", err.bottom <= button.top)
+        assertTrue("the error sits above the button, where the consent sentence goes", err.top >= button.bottom)
     }
 
     /**
@@ -1226,24 +1232,20 @@ class AgentFlowTest {
     }
 
     /**
-     * The one that matters: a claim, then a chat turn that the server actually accepts. The mock
-     * refuses any request that presents the invite code instead of the token the claim minted, with
-     * the same body the real endpoint sent Ash, so this fails if the app ever goes back to sending
-     * the code.
+     * The one that matters: a stored session, then a chat turn that the server actually accepts.
+     * The mock refuses any request that presents anything but the session token, so this fails if
+     * the app ever goes back to sending a code or drops the token.
      */
     @Test
-    fun aClaimedSessionChats() {
+    fun aSessionTokenChats() {
         seedNotes()
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "") }
+        // The session token is the door now: a phone that holds one opens straight into the chat,
+        // and that token - not a code - is what every request carries.
+        saveSettings(ctx) { copy(invite = "", apiKey = "", name = "", sessionToken = "fi_s_testtoken") }
         val intent = Intent(ctx, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = relaunch(intent)
-        compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("invite-code").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag("invite-code").performTextInput("GOODCD")
-        compose.onNodeWithTag("invite-code").performImeAction()
         try {
             compose.waitUntil(20_000) {
                 compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
@@ -1253,12 +1255,8 @@ class AgentFlowTest {
             shot("32-claim-stuck")
             throw e
         }
-        // The claim reached the mock at all: without this a claim sent to the wrong URL shows up
-        // as a screen that never clears, which says nothing about why.
-        assertTrue("the claim never reached the mock", claimCalls.get() >= 1)
-        // The claim minted a token and the app kept it.
         val stored = SettingsStore(ctx).load()
-        assertTrue("the claim's token was not stored", stored.sessionToken == "fi_s_testtoken")
+        assertTrue("the session token was not kept", stored.sessionToken == "fi_s_testtoken")
         compose.onNodeWithTag("input").performTextInput("say hello")
         compose.onNodeWithTag("send").performClick()
         // Read the request before waiting on the screen: a wrong credential then reports itself as a
@@ -1460,7 +1458,7 @@ class AgentFlowTest {
         saveSettings(ctx) {
             copy(
                 invite = "GOODCD", apiKey = "test-key", name = "",
-                sessionToken = "", autoApprove = true, askWrite = false, askShell = false,
+                sessionToken = "fi_s_testtoken", autoApprove = true, askWrite = false, askShell = false,
             )
         }
         val intent = Intent(ctx, MainActivity::class.java)

@@ -57,14 +57,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
             FreeinTheme(dark = dark) {
-                Crossfade(targetState = settings.invite.isNotBlank(), label = "door") { hasCode ->
+                Crossfade(targetState = settings.sessionToken.isNotBlank(), label = "door") { hasCode ->
                     if (!hasCode) {
                         // No code, no entry. Nothing else in the app is reachable until the
                         // server has accepted one.
                         InviteGate(
                             baseUrl = settings.baseUrl,
+                            // A code someone used before travels with the Google sign-in, so the
+                            // account lands on the install they already have.
+                            heldCode = settings.invite,
                             onAccepted = { code, token, name ->
-                                val next = settings.copy(invite = code, sessionToken = token, name = name)
+                                val next = settings.copy(
+                                    invite = code.ifBlank { settings.invite },
+                                    sessionToken = token,
+                                    name = name,
+                                )
                                 store.save(next)
                                 settings = next
                             },

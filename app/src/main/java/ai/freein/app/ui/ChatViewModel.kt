@@ -527,8 +527,9 @@ class ChatViewModel(
 
     fun refreshModels() {
         val settings = _state.value.settings
-        // A key is optional. With only an invite the model list comes back on the invite session.
-        if (settings.apiKey.isBlank() && settings.invite.isBlank()) return
+        // A key is optional. With only an invite the model list comes back on the invite session,
+        // and with only a session token - the state a Google sign-in leaves - it comes back on that.
+        if (settings.apiKey.isBlank() && settings.invite.isBlank() && settings.sessionToken.isBlank()) return
         viewModelScope.launch {
             try {
                 val models = client.listModels(settings)
@@ -546,10 +547,11 @@ class ChatViewModel(
     fun send(text: String) {
         val current = _state.value
         if (current.running || text.isBlank()) return
-        // No key required. The invite code is the account: the claim set a session cookie and every
-        // request carries it, so a person who was handed a code can type and send straight away.
-        // The key stays as an option for anyone who wants to use their own.
-        if (current.settings.apiKey.isBlank() && current.settings.invite.isBlank()) return
+        // No key required, and no code either. The session token is the account: the claim set it
+        // and every request carries it, so a person who signed in with Google - who never had a
+        // code - can type and send straight away. Without this the token alone left send doing
+        // nothing at all, which is the whole door for a new person.
+        if (current.settings.apiKey.isBlank() && current.settings.invite.isBlank() && current.settings.sessionToken.isBlank()) return
         dropTrailingFailedAttempt()
         history.add(ChatMessage(role = "user", content = text))
         _state.update {
