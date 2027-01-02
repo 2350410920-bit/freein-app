@@ -494,10 +494,11 @@ class MochiPlayer internal constructor() {
         stageJob = scope.launch {
             stage = MochiStage.Greet
             request(TouchBeat(MochiTouch.TapHappy))
-            bubble = pickLine(GREET_LINES)
+            val line = pickLine(GREET_LINES)
+            bubble = line
             delay(1_500L)
-            bubble = null
-            stage = MochiStage.Idle
+            if (bubble == line) bubble = null
+            if (stage == MochiStage.Greet) stage = MochiStage.Idle
         }
     }
 
@@ -522,10 +523,11 @@ class MochiPlayer internal constructor() {
             ease(FALL_ANGLE + 2f, FALL_ANGLE, 160f) { setFall(it) }
             stage = MochiStage.Down
             face = MochiState.Dozing
-            bubble = pickLine(DOWN_LINES)
+            val down = pickLine(DOWN_LINES)
+            bubble = down
             // Either the tap arrives, or the wait runs out. Whichever comes first.
             withTimeoutOrNull(nextDownMillis()) { wakeup.receive() }
-            bubble = null
+            if (bubble == down) bubble = null
             stage = MochiStage.GetUp
             face = MochiState.Idle
             ease(FALL_ANGLE, 0f, 420f) { setFall(it) }
@@ -627,12 +629,18 @@ class MochiPlayer internal constructor() {
         if (pokeAt.size >= 5) {
             pokeAt.clear()
             MochiTrace.say("cause=easter egg")
+            // The stage is claimed here, before the coroutine is launched, and not inside it. A beat
+            // that only takes the character once its launch runs leaves a frame in which another
+            // beat sees an idle mascot and starts too; the first-visit greeting did exactly that in
+            // the tap-safety run, set its own line over the egg's, and the egg was never on screen.
+            stage = MochiStage.Egg
             stageJob = scope.launch {
-                stage = MochiStage.Egg
                 request(IdleBeat(MochiBeat.Spin))
                 bubble = EGG_LINE
                 delay(2_600L)
-                bubble = null
+                // Only take the line down if it is still this beat's: whatever else is on screen by
+                // then belongs to someone else.
+                if (bubble == EGG_LINE) bubble = null
                 stage = MochiStage.Idle
             }
             return true
