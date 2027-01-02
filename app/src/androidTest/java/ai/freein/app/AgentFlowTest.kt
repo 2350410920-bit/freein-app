@@ -1224,7 +1224,7 @@ class AgentFlowTest {
         // avatar to fall back on, so a 0x0 canvas would leave the middle of the bar empty and no
         // green run would have said so. Measured rather than described.
         val mascot = compose.onNodeWithTag("chat-mascot").getBoundsInRoot()
-        assertTrue("the header mascot drew nothing: $mascot", mascot.width.value > 0f && mascot.height.value > 0f)
+        assertTrue("the header mascot drew nothing: $mascot", (mascot.right - mascot.left).value > 0f && (mascot.bottom - mascot.top).value > 0f)
         shot("27-chat-header-no-name")
         compose.onNodeWithTag("input").performTextInput("say hello")
         compose.hideKeyboard()
