@@ -338,7 +338,11 @@ fun ChatScreen(
                     .fillMaxWidth()
                     .testTag("chat"),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                // Bottom-anchored: with one message it sits just above the composer instead of
+                // hanging under the header with the rest of the screen empty. Arrangement only
+                // uses the alignment when there is spare space, so a thread taller than the screen
+                // still scrolls from the top the normal way.
+                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
             ) {
 
                 // The house line marks a completed answer, not "the last thing on screen": an
@@ -420,9 +424,15 @@ fun ChatScreen(
                 // The working state: a blank assistant bubble is filtered out of the list, so the
                 // typing pill is drawn on its own while a turn runs. It disappears the moment the
                 // answer lands, because the bubble it belonged to stops being blank.
-                val lastIsBlankAnswer = state.messages.lastOrNull()
-                    ?.let { it.role == "assistant" && it.text.isBlank() } == true
-                if (state.running && lastIsBlankAnswer) {
+                // The dots mean "the answer is being written", not "a turn is running". While a
+                // tool call is out, the activity list is what says what is happening; dots there
+                // read as the model talking when it is not. So they are drawn only for a blank
+                // answer in a turn that has not called a tool yet.
+                val blankAnswer = state.messages.lastOrNull()
+                    ?.takeIf { it.role == "assistant" && it.text.isBlank() }
+                val turnHasActivity = blankAnswer != null &&
+                    state.activity.any { it.turnId == blankAnswer.turnId }
+                if (state.running && blankAnswer != null && !turnHasActivity) {
                     item(key = "typing") {
                         Row(horizontalArrangement = Arrangement.Start) { TypingDots() }
                     }
@@ -590,8 +600,8 @@ private fun MessageBubble(
                         // words and a paragraph wraps. Full-bleed bubbles made every answer look
                         // like the same block of text.
                         .widthIn(max = 320.dp)
-                        .background(D.surface, RoundedCornerShape(20.dp))
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .background(D.bubble, RoundedCornerShape(20.dp))
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                         .testTag("answer"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
