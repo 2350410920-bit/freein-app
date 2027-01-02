@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -653,31 +654,35 @@ internal fun TypingDots() {
 
 @Composable
 private fun TypingDot(index: Int, animate: Boolean, scale: Float) {
-    // Each dot runs the same pulse, started a beat after the one before it, so the eye reads a
-    // wave across the three rather than a blink.
-    val alpha = if (animate) {
+    // Each dot rises and falls, one after the other, the way a person typing lifts a finger at a
+    // time. Not a brightness wave and not all three together: the vertical position is the motion,
+    // and it is what Ash asked for after watching the first version.
+    val rise = if (animate) {
         val beat = (520 * scale).toInt().coerceIn(120, 4_000)
         val transition = rememberInfiniteTransition(label = "typing")
-        val a by transition.animateFloat(
-            initialValue = 0.28f,
+        val y by transition.animateFloat(
+            initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = beat, easing = LinearEasing),
+                animation = tween(durationMillis = beat / 2, easing = LinearEasing),
                 repeatMode = RepeatMode.Reverse,
                 initialStartOffset = StartOffset(index * (beat / 3)),
             ),
-            label = "typing-dot",
+            label = "typing-dot-rise",
         )
-        a
+        y
     } else {
-        // At rest the three dots are the same weight, evenly spaced: a deliberate ellipsis.
-        0.55f
+        0f
     }
+    // A gentle lift - about the height of the dot itself - so it reads as waiting rather than as a
+    // loading spinner. The others rest at the baseline while one is up.
+    val lift = androidx.compose.ui.unit.Dp(-5f * rise)
     Box(
         modifier = Modifier
+            .offset(y = lift)
             .size(7.dp)
             .clip(CircleShape)
-            .background(D.ink3.copy(alpha = alpha)),
+            .background(D.ink3.copy(alpha = 0.55f + 0.45f * rise)),
     )
 }
 
