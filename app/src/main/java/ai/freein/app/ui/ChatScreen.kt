@@ -624,10 +624,12 @@ private fun TypingDots() {
         }
     }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    var inFront by remember(owner) {
-        mutableStateOf(owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
-    }
+    var inFront by remember(owner) { mutableStateOf(false) }
     DisposableEffect(owner) {
+        // Read the state when the observer is installed, not when the composition was built: an
+        // effect that only listens for the next event misses the resume that already happened, and
+        // that left the dots frozen at rest with the app in the foreground.
+        inFront = owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
         val observer = androidx.lifecycle.LifecycleEventObserver { _, _ ->
             inFront = owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
         }
