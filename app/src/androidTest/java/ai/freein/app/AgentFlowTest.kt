@@ -1509,7 +1509,10 @@ class AgentFlowTest {
         fun ask(question: String, answer: String, expect: String, frame: String): Float {
             plainAnswer.set(answer)
             compose.onNodeWithTag("input").performTextInput(question)
-            compose.hideKeyboard()
+            // No BACK to dismiss the keyboard here: on the chat surface BACK is the app's own
+            // "leave the chat" and it took the test back to Home mid-run. The composer carries
+            // imePadding, so the send button is above the keyboard and can be tapped with it up.
+            compose.onNodeWithTag("send").assertIsDisplayed()
             compose.onNodeWithTag("send").performClick()
             // If the answer does not arrive, the frame has to show what did, or the next run is a
             // guess again.
