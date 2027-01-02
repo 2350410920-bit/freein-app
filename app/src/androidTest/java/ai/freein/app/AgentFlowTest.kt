@@ -1534,8 +1534,10 @@ class AgentFlowTest {
         val oneWord = ask("one", "Done.", "Done.", "91-bubble-one-word")
         val medium = ask(
             "two",
-            "Bread, coffee and oat milk are on the list. Nothing else changed.",
-            "Bread, coffee and oat milk are on the list.",
+            // Short enough that it wraps but does not reach the maximum, so it measures a
+            // middle width rather than the cap.
+            "Bread, coffee and oat milk.",
+            "Bread, coffee and oat milk.",
             "92-bubble-medium",
         )
         val long = ask(
