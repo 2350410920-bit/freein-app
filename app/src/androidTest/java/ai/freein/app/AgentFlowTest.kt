@@ -814,21 +814,44 @@ class AgentFlowTest {
                 compose.onAllNodesWithTag("login-mascot").fetchSemanticsNodes().isNotEmpty()
         }
         val egg = "ok ok i'm dizzy q-q"
-        repeat(5) {
-            compose.onNodeWithTag("login-google").performClick()
-            Thread.sleep(120)
+        // Five taps delivered as one touch sequence, 120 ms apart. Five separate performClick calls
+        // each wait for the app to go idle, and on this emulator that is slow enough to spread them
+        // past the four seconds the easter egg counts pokes over - which measures the harness, not
+        // the character. One sequence is still five real taps on the real node.
+        fun fiveTaps(tag: String) = compose.onNodeWithTag(tag).performTouchInput {
+            repeat(5) {
+                down(center)
+                up()
+                advanceEventTime(120)
+            }
         }
+        fiveTaps("login-google")
         Thread.sleep(900)
+        val afterButton = ai.freein.app.ui.shell.MochiTrace.recentLines()
+            .filter { it.startsWith("tap ") || it.startsWith("cause=") }
+            .takeLast(12)
+            .joinToString(" | ")
+        println("after five taps on the button: $afterButton")
         assertTrue(
-            "a tap on the button reached the character",
+            "a tap on the button reached the character (trace: $afterButton)",
             compose.onAllNodesWithText(egg, substring = true).fetchSemanticsNodes().isEmpty(),
         )
-        repeat(5) {
-            compose.onNodeWithTag("login-mascot").performClick()
-            Thread.sleep(120)
-        }
-        compose.waitUntil(6_000) {
-            compose.onAllNodesWithText(egg, substring = true).fetchSemanticsNodes().isNotEmpty()
+        fiveTaps("login-mascot")
+        val bodyAt = System.currentTimeMillis()
+        try {
+            compose.waitUntil(6_000) {
+                compose.onAllNodesWithText(egg, substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (e: Throwable) {
+            val afterBody = ai.freein.app.ui.shell.MochiTrace.recentLines()
+                .filter { it.startsWith("tap ") || it.startsWith("cause=") }
+                .takeLast(12)
+                .joinToString(" | ")
+            println("after five taps on the body: $afterBody")
+            throw AssertionError(
+                "taps on the drawn body never made the easter egg (waited ${System.currentTimeMillis() - bodyAt} ms; trace: $afterBody)",
+                e,
+            )
         }
         shot("88-button-keeps-its-taps")
     }

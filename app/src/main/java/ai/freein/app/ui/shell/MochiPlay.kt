@@ -126,15 +126,30 @@ enum class MochiStage { Idle, Greet, WalkHop, Fall, Struggle, Down, GetUp, Egg }
  * A capture can then be labelled by what actually happened rather than by what the frames look like:
  * the frames say where it is, this says why. Silent in a release build.
  */
-internal object MochiTrace {
+object MochiTrace {
     private val on = ai.freein.app.BuildConfig.DEBUG
     private val tag = "freein-mascot"
+
+    /**
+     * The last lines it wrote, kept in memory as well as in the device log. The CI capture phase
+     * clears logcat before it runs, so a test that wants to know why a tap did or did not count
+     * cannot rely on the log surviving: it reads this instead.
+     */
+    private val kept = java.util.Collections.synchronizedList(java.util.ArrayList<String>())
+
     fun say(what: String) {
         if (!on) return
+        runCatching {
+            kept.add(what)
+            while (kept.size > 200) kept.removeAt(0)
+        }
         // A JVM unit test has no android.util.Log behind it; the trace is evidence, never a reason
         // for the app to fail, so a missing log sink is swallowed.
         runCatching { android.util.Log.i(tag, what) }
     }
+
+    /** What the app traced this launch, oldest first. Read by the tap-safety test. */
+    fun recentLines(): List<String> = runCatching { java.util.ArrayList(kept) }.getOrDefault(emptyList())
 }
 
 /**
