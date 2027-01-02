@@ -815,6 +815,14 @@ class AgentFlowTest {
                 compose.onAllNodesWithTag("login-mascot").fetchSemanticsNodes().isNotEmpty()
         }
         val egg = "ok ok i'm dizzy q-q"
+        // The words are looked for in both trees. A merged-tree query is what the rest of the suite
+        // uses, but the bubble is a Text inside a tagged Box on a layer above the page, and a red run
+        // could not tell a missing bubble from a bubble the merged tree does not carry. Asking both
+        // removes that ambiguity instead of guessing which one it is.
+        fun eggNodes(): Int =
+            compose.onAllNodesWithText(egg, substring = true).fetchSemanticsNodes().size +
+                compose.onAllNodesWithText(egg, substring = true, useUnmergedTree = true)
+                    .fetchSemanticsNodes().size
         // Five taps delivered as one touch sequence, 120 ms apart. Five separate performClick calls
         // each wait for the app to go idle, and on this emulator that is slow enough to spread them
         // past the four seconds the easter egg counts pokes over - which measures the harness, not
@@ -835,14 +843,16 @@ class AgentFlowTest {
         println("after five taps on the button: $afterButton")
         assertTrue(
             "a tap on the button reached the character (trace: $afterButton)",
-            compose.onAllNodesWithText(egg, substring = true).fetchSemanticsNodes().isEmpty(),
+            eggNodes() == 0,
         )
         fiveTaps("login-mascot")
+        // The frame at the beat, so a red run can be looked at rather than argued about: if the egg
+        // is playing, the words are either in this picture or they are not.
+        Thread.sleep(500)
+        shot("88a-egg-frame")
         val bodyAt = System.currentTimeMillis()
         try {
-            compose.waitUntil(6_000) {
-                compose.onAllNodesWithText(egg, substring = true).fetchSemanticsNodes().isNotEmpty()
-            }
+            compose.waitUntil(6_000) { eggNodes() > 0 }
         } catch (e: Throwable) {
             val afterBody = ai.freein.app.ui.shell.MochiTrace.recentLines()
                 .filter { it.startsWith("tap ") || it.startsWith("cause=") }
