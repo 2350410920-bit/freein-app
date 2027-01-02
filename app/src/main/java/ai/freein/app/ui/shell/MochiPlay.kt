@@ -125,6 +125,9 @@ private const val GAZE_RANGE = 2.6f
 /** Seconds of crouch before a hop leaves the ground. */
 private const val ANTICIPATION = 0.18f
 
+/** How long an idle saccade takes. A real one is 20-50 ms; this is a jump with a hold after it. */
+private const val SACCADE_MS = 45f
+
 /** How long a wobble lasts, and how far it swings. */
 private const val WOBBLE_MS = 620f
 private const val WOBBLE_DEGREES = 7f
@@ -237,7 +240,13 @@ class MochiPlayer internal constructor() {
      * Look towards [dx], [dy] (already normalised to -1..1). Eased over about 190 ms, and clamped to
      * the unit circle so a corner of the screen cannot push the pupil past the eye.
      */
-    fun lookAt(dx: Float, dy: Float, scope: CoroutineScope) {
+    /**
+     * Look towards [dx], [dy]. [fast] is the difference between a glance and an eye movement: an
+     * idle saccade is a jump of a few tens of milliseconds and then a hold, not a slide. A look
+     * somebody asked for (a tap, a signal from the page) takes the longer ease, because it is a
+     * movement of attention rather than a reflex.
+     */
+    fun lookAt(dx: Float, dy: Float, scope: CoroutineScope, fast: Boolean = false) {
         if (!motionEnabled) return
         val len = kotlin.math.sqrt(dx * dx + dy * dy)
         val k = if (len > 1f) 1f / len else 1f
@@ -248,10 +257,11 @@ class MochiPlayer internal constructor() {
             var last = 0L
             val fromX = gazeX.floatValue
             val fromY = gazeY.floatValue
+            val ms = if (fast) SACCADE_MS else gazeEaseMs
             while (true) {
                 val now = withFrameNanos { it }
                 if (last == 0L) last = now
-                val u = ((now - last) / 1_000_000f / gazeEaseMs).coerceIn(0f, 1f)
+                val u = ((now - last) / 1_000_000f / ms).coerceIn(0f, 1f)
                 val e = u * u * (3f - 2f * u)
                 gazeX.floatValue = fromX + (wantX - fromX) * e
                 gazeY.floatValue = fromY + (wantY - fromY) * e
@@ -262,7 +272,7 @@ class MochiPlayer internal constructor() {
                 kotlin.math.abs(gazeY.floatValue - wantY) < 0.01f
             if (!settled) {
                 gazeJob = null
-                lookAt(wantX, wantY, scope)
+                lookAt(wantX, wantY, scope, fast)
             }
         }
     }
@@ -453,7 +463,8 @@ class MochiPlayer internal constructor() {
         // Mostly small movements with the odd wider glance, never past the edge of the eye.
         val x = (random.nextFloat() * 2f - 1f) * 0.75f
         val y = (random.nextFloat() * 2f - 1f) * 0.55f
-        lookAt(x, y, scope)
+        // A jump, not a slide: this is the reflex one, and it is what makes the eyes read as alive.
+        lookAt(x, y, scope, fast = true)
     }
 
     /** A random idle beat that is never the one just performed. */
