@@ -661,7 +661,10 @@ fun MochiPlay(
         // person sees is the character saying hello rather than a face waiting.
         launch {
             delay(2_200L)
-            if (signal == MochiSignal.Calm) player.greet(driver)
+            // Not while a capture is driving the character: the greeting is a real scene, and it
+            // landed in the middle of the poke frames - the bubble said "hello there" while the
+            // character was being poked. Nothing changes in a real build, where forceScene is null.
+            if (signal == MochiSignal.Calm && forceScene == null) player.greet(driver)
         }
         if (forceScene != null) {
             launch {
@@ -679,6 +682,13 @@ fun MochiPlay(
                         repeat(4) {
                             player.poke(fromLeft = it % 2 == 0, driver)
                             delay(900L)
+                        }
+                    }
+                    // Five quick pokes, so the easter egg and its line can be photographed.
+                    "egg" -> {
+                        repeat(5) {
+                            player.poke(fromLeft = it % 2 == 0, driver)
+                            delay(220L)
                         }
                     }
                     "quarter" -> player.turnTo(1, driver)

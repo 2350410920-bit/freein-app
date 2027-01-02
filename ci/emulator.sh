@@ -102,7 +102,7 @@ echo "== login frames: $(ls shots/lb*.png 2>/dev/null | wc -l)"
 echo "=== mascot scenes: greet, walk, fall, and a tap that gets it up"
 mkdir -p shots
 : > shots/scene-times.txt
-for scene in greet walk poke quarter side back; do
+for scene in greet walk poke egg quarter side back; do
   $A shell am force-stop ai.freein.app
   $A shell am start -n ai.freein.app/.MainActivity --ez loginPreview true --es loginScene $scene >/dev/null || true
   sleep 1
