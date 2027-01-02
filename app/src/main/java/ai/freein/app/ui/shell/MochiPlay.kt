@@ -645,6 +645,15 @@ fun MochiPlay(
                     "walk" -> player.walkHop(driver)
                     // The facings, held rather than returned from: a capture needs the side view to
                     // stay on screen long enough to be photographed.
+                    // A poke lasts 0.62 s, which one photograph can miss. Four of them, from
+                    // alternating sides, so a capture run is certain to catch the flinch and the
+                    // faces it pulls. Debug only, like every other name in this list.
+                    "poke" -> {
+                        repeat(4) {
+                            player.poke(fromLeft = it % 2 == 0)
+                            delay(900L)
+                        }
+                    }
                     "quarter" -> player.turnTo(1, driver)
                     "side" -> player.turnTo(2, driver)
                     "back" -> player.turnTo(3, driver)
