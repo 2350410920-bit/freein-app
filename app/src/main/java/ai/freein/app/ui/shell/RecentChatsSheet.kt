@@ -37,6 +37,9 @@ fun RecentChatsSheet(
     onPick: (String) -> Unit,
     onStart: () -> Unit,
     onDismiss: () -> Unit,
+    // Settings is the only other surface in the app, and the sheet is the one place that holds
+    // everything that is not the conversation, so its way in lives here rather than in the header.
+    onOpenSettings: () -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(D.scrim).testTag("recent-scrim").clickable { onDismiss() })
@@ -116,6 +119,25 @@ fun RecentChatsSheet(
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(D.divider))
             }
+            val settingsInteraction = remember { MutableInteractionSource() }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(53.dp)
+                    .pressFeedback(settingsInteraction, pressedScale = 0.99f)
+                    .clickable(interactionSource = settingsInteraction, indication = null) {
+                        onDismiss()
+                        onOpenSettings()
+                    }
+                    .testTag("chat-settings")
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Settings", color = D.ink, fontSize = D.tBody, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(D.gapS))
+                Text("›", color = D.ink3, fontSize = 16.sp)
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(D.divider))
         }
     }
 }

@@ -272,7 +272,7 @@ class AgentFlowTest {
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
         }
-        shot("0-home")
+        shot("0-chat-launch")
     }
 
     /**
@@ -429,17 +429,21 @@ class AgentFlowTest {
             .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
         scenario = relaunch(intent)
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("home-avatar").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("chatRecent").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("home-avatar").performClick()
+        compose.onNodeWithTag("chatRecent").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("chat-settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("chat-settings").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("settings-back").performClick()
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("home-menu").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("chatRecent").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("home-menu").performClick()
+        compose.onNodeWithTag("chatRecent").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
         }
@@ -558,9 +562,13 @@ class AgentFlowTest {
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = relaunch(intent)
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("home-avatar").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("chatRecent").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("home-avatar").performClick()
+        compose.onNodeWithTag("chatRecent").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("chat-settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("chat-settings").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("settings-delete").fetchSemanticsNodes().isNotEmpty()
         }
@@ -610,9 +618,13 @@ class AgentFlowTest {
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = relaunch(intent)
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("home-avatar").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("chatRecent").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("home-avatar").performClick()
+        compose.onNodeWithTag("chatRecent").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("chat-settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("chat-settings").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("settings-code").fetchSemanticsNodes().isNotEmpty()
         }
@@ -651,7 +663,7 @@ class AgentFlowTest {
                 .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
             scenario = relaunch(intent)
             compose.waitUntil(20_000) {
-                compose.onAllNodesWithTag("home-menu").fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithTag("chatRecent").fetchSemanticsNodes().isNotEmpty()
             }
             Thread.sleep(600)
             shot("70-menu-$kind")
@@ -669,7 +681,7 @@ class AgentFlowTest {
     @Test
     fun motionShots() {
         // Held down, before the tap is released: the control is scaled and its fill has stepped.
-        compose.onNodeWithTag("home-menu").performTouchInput { down(center) }
+        compose.onNodeWithTag("chatRecent").performTouchInput { down(center) }
         // A single frame races the gesture: uiAutomation returns the last composited frame, and the
         // one before the press landed is indistinguishable from "the press did nothing". Five frames
         // across the first 200ms leave no room for that.
@@ -677,7 +689,7 @@ class AgentFlowTest {
             Thread.sleep(40)
             shot("55-pressed-$i")
         }
-        compose.onNodeWithTag("home-menu").performTouchInput { up() }
+        compose.onNodeWithTag("chatRecent").performTouchInput { up() }
         // The sheet is composed the moment it starts arriving, so this frame is mid-slide.
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
@@ -695,7 +707,11 @@ class AgentFlowTest {
         }
 
         // Settings, mid-arrival and settled.
-        compose.onNodeWithTag("home-avatar").performClick()
+                compose.onNodeWithTag("chatRecent").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("chat-settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("chat-settings").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
         }
@@ -707,7 +723,7 @@ class AgentFlowTest {
         shot("57b-settings-settled")
         compose.onNodeWithTag("settings-back").performClick()
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("home-avatar").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("chatRecent").fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -929,7 +945,11 @@ class AgentFlowTest {
         }
         // Nothing about a key appears anywhere on the way in: not on Home, not in Settings.
         assertTrue(compose.onAllNodesWithText("key", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithTag("home-avatar").performClick()
+                compose.onNodeWithTag("chatRecent").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("chat-settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("chat-settings").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
         }
@@ -971,20 +991,20 @@ class AgentFlowTest {
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = relaunch(intent)
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("home-menu").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("chatRecent").fetchSemanticsNodes().isNotEmpty()
         }
         // The menu button opens the recent chats sheet directly, and nothing under it moves: the
         // button's bounds are the same before and after, which is the check that the page did not
         // shift down the way the old drop-down panel pushed it.
-        val menuBefore = compose.onNodeWithTag("home-menu").getBoundsInRoot()
-        compose.onNodeWithTag("home-menu").performClick()
+        val menuBefore = compose.onNodeWithTag("chatRecent").getBoundsInRoot()
+        compose.onNodeWithTag("chatRecent").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
         Thread.sleep(800)
         shot("18-recent")
-        assertEquals(menuBefore, compose.onNodeWithTag("home-menu").getBoundsInRoot())
+        assertEquals(menuBefore, compose.onNodeWithTag("chatRecent").getBoundsInRoot())
         // The empty sheet is a first screen, not a dead end: a mark, the line, and a button that
         // closes it and puts the cursor in the composer.
         assertTrue(compose.onAllNodesWithTag("recent-empty").fetchSemanticsNodes().isNotEmpty())
@@ -996,7 +1016,11 @@ class AgentFlowTest {
         compose.onNodeWithTag("input").assertIsDisplayed()
 
         // One tap from the avatar to Settings.
-        compose.onNodeWithTag("home-avatar").performClick()
+                compose.onNodeWithTag("chatRecent").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("chat-settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("chat-settings").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
         }
@@ -1196,17 +1220,12 @@ class AgentFlowTest {
         // The chat's empty state, with the "Add your freein key" row: both now draw Mochi, and both
         // are what a person sees before their first message.
         shot("39-chat-empty-key-row")
-        // No display name: the avatar has to be the mascot's face, not an empty ring. This asserts
-        // it rather than leaving it to the frame: a 0x0 canvas renders nothing and no green run
-        // would have said so.
-        // The unmerged tree: the avatar is a clickable Box, which merges its children's semantics,
-        // so the face's tag is not visible from the merged tree at all.
-        assertTrue(
-            "the avatar drew no face for an account with no name",
-            compose.onAllNodesWithTag("home-avatar-face", useUnmergedTree = true)
-                .fetchSemanticsNodes().isNotEmpty(),
-        )
-        shot("27-home-no-name")
+        // The header's character is drawn, and drawn at a size: with no display name there is no
+        // avatar to fall back on, so a 0x0 canvas would leave the middle of the bar empty and no
+        // green run would have said so. Measured rather than described.
+        val mascot = compose.onNodeWithTag("chat-mascot").getBoundsInRoot()
+        assertTrue("the header mascot drew nothing: $mascot", mascot.width.value > 0f && mascot.height.value > 0f)
+        shot("27-chat-header-no-name")
         compose.onNodeWithTag("input").performTextInput("say hello")
         compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
@@ -1396,17 +1415,21 @@ class AgentFlowTest {
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = relaunch(intent)
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("home-avatar").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("chatRecent").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("home-avatar").performClick()
+        compose.onNodeWithTag("chatRecent").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("chat-settings").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("chat-settings").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("settings-back").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("settings-back").performClick()
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("home-menu").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("chatRecent").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("home-menu").performClick()
+        compose.onNodeWithTag("chatRecent").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
         }
@@ -1444,9 +1467,9 @@ class AgentFlowTest {
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
         scenario = relaunch(intent)
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("home-menu").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("chatRecent").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag("home-menu").performClick()
+        compose.onNodeWithTag("chatRecent").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("recent-sheet").fetchSemanticsNodes().isNotEmpty()
         }

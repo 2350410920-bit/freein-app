@@ -97,7 +97,6 @@ fun ChatScreen(
     }
     // What someone typed survives a rotation: it is the only copy of their words.
     var input by rememberSaveable { mutableStateOf("") }
-    var showSettings by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     // The message that was at the top of the screen when older messages were asked for. Loading a
     // page above it must not move the conversation out from under the person reading it, so once
@@ -180,6 +179,7 @@ fun ChatScreen(
                     block = 56.dp,
                     disc = 54.dp,
                     rings = false,
+                    modifier = Modifier.testTag("chat-mascot"),
                 )
                 Spacer(Modifier.weight(1f))
                 ai.freein.app.ui.shell.FloatButton(onClick = { vm.newChat() }, tag = "newChat") {
@@ -359,7 +359,7 @@ fun ChatScreen(
                             message.id == state.messages.lastOrNull { it.role == "assistant" }?.id,
                         live = state.running && index == lastAnswerIndex &&
                             message.id == state.messages.lastOrNull { it.role == "assistant" }?.id,
-                        onOpenSettings = { showSettings = true },
+                        onOpenSettings = onOpenSettings,
                     )
                 }
                 if (state.waiting) {
@@ -395,6 +395,7 @@ fun ChatScreen(
                 vm.newChat()
             },
             onDismiss = { recentOpen = false },
+            onOpenSettings = onOpenSettings,
         )
     }
 
@@ -402,17 +403,6 @@ fun ChatScreen(
         ApprovalDialog(approval = approval, onAnswer = { vm.answerApproval(it) })
     }
 
-    if (showSettings) {
-        SettingsDialog(
-            settings = state.settings,
-            models = state.models.map { it.label ?: it.id },
-            onDismiss = { showSettings = false },
-            onSave = {
-                vm.updateSettings(it)
-                showSettings = false
-            },
-        )
-    }
 }
 
 
@@ -916,50 +906,3 @@ private fun ModelPicker(models: List<String>, selected: String, onPick: (String)
     }
 }
 
-@Composable
-private fun SettingsDialog(
-    settings: AppSettings,
-    models: List<String>,
-    onDismiss: () -> Unit,
-    onSave: (AppSettings) -> Unit,
-) {
-    var baseUrl by remember { mutableStateOf(settings.baseUrl) }
-    var apiKey by remember { mutableStateOf(settings.apiKey) }
-    var model by remember { mutableStateOf(settings.model) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Settings") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = baseUrl,
-                    onValueChange = { baseUrl = it },
-                    label = { Text("Endpoint (OpenAI-compatible base URL)") },
-                    singleLine = true,
-                    modifier = Modifier.testTag("base-url"),
-                )
-                OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
-                    label = { Text("Your freein key") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.testTag("api-key"),
-                )
-                OutlinedTextField(
-                    value = model,
-                    onValueChange = { model = it },
-                    label = { Text("Model") },
-                    singleLine = true,
-                    modifier = Modifier.testTag("model-field"),
-                )
-                ModelPicker(models = models, selected = model, onPick = { model = it })
-                Text("The key stays in this app's private storage. Nothing is sent anywhere except the endpoint above.", fontSize = 11.sp, color = Freein.colors.ink2)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(AppSettings(baseUrl.trim(), apiKey.trim(), model.trim())) }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
