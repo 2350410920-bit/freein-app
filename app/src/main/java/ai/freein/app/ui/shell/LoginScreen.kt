@@ -266,6 +266,11 @@ fun LoginScreen(
                             // the hand being noticed. That is Ash's rule, and it is why the hit
                             // test walks the body path instead of the rectangle.
                             val onBody = ai.freein.app.ui.shell.mochiHitsBody(at.x, at.y, w, h)
+                            // Debug builds only, and only so a capture or a failing test can say
+                            // whether a tap arrived at all and whether it counted as the body.
+                            ai.freein.app.ui.shell.MochiTrace.say(
+                                "tap %.0f,%.0f of %.0fx%.0f body=%s".format(at.x, at.y, w, h, onBody),
+                            )
                             // While it is on the floor a tap means "get up", not "do a trick".
                             if (!player.wakeIfDown()) {
                                 if (onBody) {
