@@ -82,7 +82,10 @@ echo "=== login page: the still, and the mascot's behaviours"
 $A shell am start -n ai.freein.app/.MainActivity --ez loginPreview true >/dev/null || true
 sleep 4
 $A exec-out screencap -p > shots/login-still.png || true
-for b in 1 2 3 4 5; do
+# Ten bursts, not five: the pool picks a behaviour every one to three and a half seconds, so five
+# bursts over twenty seconds caught only three of them unambiguously. A minute of bursts gives the
+# frame set enough to name six or more.
+for b in 1 2 3 4 5 6 7 8 9 10; do
   $A shell "for i in 1 2 3 4 5 6 7 8 9 10 11 12; do screencap -p /sdcard/lb$b-\$i.png; sleep 0.1; done"
   sleep 3
 done
