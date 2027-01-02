@@ -72,12 +72,23 @@ class RetryTest {
             .putExtra(MainActivity.EXTRA_BASE_URL, server.url("/v1").toString())
             .putExtra(MainActivity.EXTRA_API_KEY, "test-key")
         scenario = ActivityScenario.launch(intent)
+        // Wait for the whole composer, not just the field: the send button is a separate node and
+        // it arrives with the same frame. Waiting only for the field let a test click a button the
+        // rule had not composed yet, which fails as "no compose hierarchies found" rather than as
+        // the thing being tested.
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithTag("send").fetchSemanticsNodes().isNotEmpty()
         }
     }
 
     private fun send(text: String) {
+        // The rule can lose the hierarchy between start() and here if the activity is rebuilt;
+        // wait for it again rather than clicking into nothing.
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithTag("input").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithTag("send").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithTag("input").performTextInput(text)
         compose.hideKeyboard()
         compose.onNodeWithTag("send").performClick()
